@@ -13,7 +13,7 @@
 //   supabase functions deploy seed-user-model
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "../daily-question/logic.ts";
+import { corsHeaders } from "../_shared/http.ts";
 import {
   buildTraitStates,
   evidenceFromQuestionnaire,

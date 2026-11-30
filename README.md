@@ -105,6 +105,21 @@ supabase functions deploy seed-user-model
 
 The scoring rules live in `supabase/functions/_shared/userModel.ts` and the catalog in `supabase/functions/_shared/traits.ts`; both are covered by `tests/userModel.test.ts`.
 
+### Daily questions (10 a day)
+
+Each person gets 10 fresh questions a day: 4 aimed at whatever Essense knows least about them, 2 open-ended story prompts, 2 quick one-tap picks, a follow-up on something they said before, and a wildcard. The AI writes them from the person's portrait; anything that repeats a recent question, touches a blocked topic or doesn't fit its slot is swapped for a hand-written fallback, so a full set always arrives. Tap and slider answers update trait scores immediately. When all 10 are answered, one more AI call reads the open answers and rewrites the person's portrait. That is two AI calls per person per day.
+
+Voice answers use the phone keyboard's own dictation, so no audio ever reaches the server.
+
+1. In the SQL Editor, run `supabase/daily-sets.sql` (after `user-model.sql`).
+2. Deploy the function (it uses the same `ANTHROPIC_API_KEY` secret):
+
+```
+supabase functions deploy daily-set
+```
+
+Without the key, every question comes from the hand-written fallbacks and open answers wait unread. The older one-question `daily-question` function is no longer used by the app.
+
 ## How the pieces map to the design decisions
 
 - `lib/questions.ts` — the ~28-question onboarding bank (values/lifestyle, interests, personality), with skippable flavor questions.
