@@ -84,7 +84,7 @@ function scaleCard(
 
 export const SCRIPT: Step[] = [
   { kind: "phase", label: "getting to know you" },
-  { kind: "say", text: "Hi. I'm your matchmaker." },
+  { kind: "say", text: "Hi. Welcome to Essense." },
   {
     kind: "say",
     text: "No photos here — I work off *who you actually are*. Which means I need to get to know you a little.",
@@ -136,10 +136,9 @@ export const SCRIPT: Step[] = [
     question: q("relationship_intent"),
     ask: "Now the honest one. What are you *actually* hoping to find here?",
     payoffs: {
-      "long-term relationship": { quip: "Good. I don't like wasting anyone's time either." },
-      "long-term, open to short-term": { quip: "A compass with an open heart. I can work with that." },
-      "short-term, open to long-term": { quip: "Honest. The best stories start casual anyway." },
-      "not sure yet, figuring it out": { quip: "That's more honest than half the answers I get. It counts." },
+      casual: { quip: "Honest. Plenty of people here want exactly that." },
+      "in between": { quip: "Open to whatever's real. That's a good place to start." },
+      serious: { quip: "Good. Nobody's time gets wasted that way." },
     },
   },
   {

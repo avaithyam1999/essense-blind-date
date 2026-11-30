@@ -8,11 +8,15 @@ import { theme } from "@/lib/theme";
 import type { Gender } from "@/lib/types";
 
 const GENDERS: Gender[] = ["woman", "man", "nonbinary"];
+const MIN_AGE = 21;
+const MAX_AGE = 99;
 
 export default function BasicInfo() {
   const { session } = useAuth();
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
+  const [ageMin, setAgeMin] = useState("");
+  const [ageMax, setAgeMax] = useState("");
   const [gender, setGender] = useState<Gender | null>(null);
   const [seeking, setSeeking] = useState<Gender[]>([]);
   const [city, setCity] = useState("");
@@ -25,8 +29,18 @@ export default function BasicInfo() {
 
   async function handleContinue() {
     const ageNum = parseInt(age, 10);
-    if (!name.trim() || !ageNum || ageNum < 18 || !gender || seeking.length === 0 || !city.trim()) {
-      notify("A few fields still need filling in", "Name, age (18+), gender, who you're seeking, and city are all required.");
+    const minNum = parseInt(ageMin, 10);
+    const maxNum = parseInt(ageMax, 10);
+    if (!name.trim() || !ageNum || !gender || seeking.length === 0 || !city.trim() || !minNum || !maxNum) {
+      notify("A few fields still need filling in", "Name, age, gender, who you're interested in, the age range you'd date, and city are all required.");
+      return;
+    }
+    if (ageNum < MIN_AGE) {
+      notify("Essense is 21+", "You need to be at least 21 to join.");
+      return;
+    }
+    if (minNum < MIN_AGE || maxNum > MAX_AGE || minNum > maxNum) {
+      notify("Check your age range", `Pick a range between ${MIN_AGE} and ${MAX_AGE}, with the youngest age first.`);
       return;
     }
     if (!session) return;
@@ -37,6 +51,8 @@ export default function BasicInfo() {
         id: session.user.id,
         name: name.trim(),
         age: ageNum,
+        age_min_pref: minNum,
+        age_max_pref: maxNum,
         gender,
         seeking,
         city: city.trim(),
@@ -63,12 +79,33 @@ export default function BasicInfo() {
       <TextInput style={styles.input} placeholder="First name" placeholderTextColor={theme.colors.textMuted} value={name} onChangeText={setName} />
       <TextInput
         style={styles.input}
-        placeholder="Age"
+        placeholder="Your age (21+)"
         placeholderTextColor={theme.colors.textMuted}
         keyboardType="number-pad"
         value={age}
         onChangeText={setAge}
       />
+
+      <Text style={styles.label}>Ages you'd like to meet</Text>
+      <View style={styles.rangeRow}>
+        <TextInput
+          style={[styles.input, styles.rangeInput]}
+          placeholder="From (21+)"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          value={ageMin}
+          onChangeText={setAgeMin}
+        />
+        <Text style={styles.rangeDash}>to</Text>
+        <TextInput
+          style={[styles.input, styles.rangeInput]}
+          placeholder="To"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          value={ageMax}
+          onChangeText={setAgeMax}
+        />
+      </View>
 
       <Text style={styles.label}>I am</Text>
       <View style={styles.chipRow}>
@@ -121,6 +158,9 @@ const styles = StyleSheet.create({
     color: theme.colors.textPrimary,
     marginBottom: 14,
   },
+  rangeRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  rangeInput: { flex: 1 },
+  rangeDash: { fontSize: 14, color: theme.colors.textSecondary, marginBottom: 14 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
   chip: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.pill, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: "#fff" },
   chipSelected: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent },

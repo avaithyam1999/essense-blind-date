@@ -7,11 +7,9 @@
 
 export type Gender = "man" | "woman" | "nonbinary";
 
-export type RelationshipIntent =
-  | "long-term relationship"
-  | "long-term, open to short-term"
-  | "short-term, open to long-term"
-  | "not sure yet, figuring it out";
+// Essense is for every kind of relationship. "in between" pairs with
+// either of the other two; casual and serious don't pair with each other.
+export type RelationshipIntent = "casual" | "in between" | "serious";
 
 export type WantsKids = "yes" | "no" | "unsure" | "already have kids, open to more" | "already have kids, done";
 
@@ -59,12 +57,19 @@ export interface QuestionnaireAnswers {
   personality: PersonalityAnswers;
 }
 
+// Never includes race or ethnicity. hair_color / eye_color / height_band /
+// build are picks (see app/(onboarding)/physical-description.tsx); the
+// rest is free text for the date card. Older profiles may have the
+// free-text `height` instead of `height_band`.
 export interface PhysicalDescription {
+  hair_color?: string;
+  eye_color?: string;
+  height_band?: string | null; // optional
+  build?: string | null; // optional, neutral words only
+  height?: string; // legacy free text
   favorite_feature: string;
   style_and_vibe: string;
-  build?: string; // optional / skippable
-  height?: string; // optional / skippable
-  hair: string;
+  hair?: string | null; // optional hair style detail
   signature_detail?: string; // optional / skippable
   energy_others_notice: string;
 }
@@ -73,6 +78,8 @@ export interface Profile {
   id: string;
   name: string;
   age: number;
+  age_min_pref: number | null;
+  age_max_pref: number | null;
   gender: Gender;
   seeking: Gender[];
   city: string;

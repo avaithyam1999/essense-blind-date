@@ -55,7 +55,7 @@ export default function Daily() {
           setStage("error");
           return;
         case "unavailable":
-          setLoadError("The matchmaker can't be reached right now.");
+          setLoadError("We can't reach today's questions right now.");
           setStage("error");
           return;
         case "done":
@@ -120,7 +120,7 @@ export default function Daily() {
       {stage === "loading" && (
         <View style={styles.centered}>
           <ActivityIndicator color={theme.colors.accent} />
-          <Text style={styles.loadingNote}>The matchmaker is thinking of you...</Text>
+          <Text style={styles.loadingNote}>Picking today's questions for you...</Text>
         </View>
       )}
 

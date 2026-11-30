@@ -92,6 +92,19 @@ supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
 
 The app calls the function lazily — the first time a user opens the swipe screen each day, their question is generated (personalized from their own profile) and a banner appears. Without the deployed function the app fails soft: no banner, nothing breaks. If generation fails (no key, model error, invalid output), the user still gets the trait's default hand-written phrasing.
 
+### User model (trait scores, interests, portrait)
+
+Essense describes each person with about 30 traits (a 0-100 score plus a 0-1 confidence), a list of specific interests, and a short AI-written portrait. Every answer becomes evidence behind a score, so scores can always be rebuilt. Nobody can read their own scores or portrait: those tables have no client access at all.
+
+1. In the SQL Editor, run `supabase/user-model.sql` (after `daily-questions.sql`). It adds the age range columns and the 21+ rule, moves stored relationship answers onto casual / in between / serious, and creates the trait catalog and user model tables.
+2. Deploy the seeding function, which builds each person's first trait scores when onboarding finishes:
+
+```
+supabase functions deploy seed-user-model
+```
+
+The scoring rules live in `supabase/functions/_shared/userModel.ts` and the catalog in `supabase/functions/_shared/traits.ts`; both are covered by `tests/userModel.test.ts`.
+
 ## How the pieces map to the design decisions
 
 - `lib/questions.ts` — the ~28-question onboarding bank (values/lifestyle, interests, personality), with skippable flavor questions.

@@ -111,7 +111,7 @@ export default function Swipe() {
 
       {dailyWaiting && (
         <Pressable style={styles.dailyBanner} onPress={() => router.push("/(main)/daily")}>
-          <Text style={styles.dailyBannerText}>✳ The matchmaker has a question for you today</Text>
+          <Text style={styles.dailyBannerText}>✳ There's a question waiting for you today</Text>
           <Text style={styles.dailyBannerArrow}>→</Text>
         </Pressable>
       )}

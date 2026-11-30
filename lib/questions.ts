@@ -40,10 +40,9 @@ export const QUESTIONS: QuestionDef[] = [
     type: "single_choice",
     prompt: "What are you hoping to find here?",
     options: [
-      { value: "long-term relationship", label: "The real thing — a long-term partner" },
-      { value: "long-term, open to short-term", label: "Ideally long-term, but open to seeing where things go" },
-      { value: "short-term, open to long-term", label: "Something casual that could surprise me" },
-      { value: "not sure yet, figuring it out", label: "Honestly? Still figuring that out" },
+      { value: "casual", label: "Something casual — fun, no pressure" },
+      { value: "in between", label: "Somewhere in between — let's see where it goes" },
+      { value: "serious", label: "Something serious — a real partner" },
     ],
   },
   {
