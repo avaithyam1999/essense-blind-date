@@ -32,7 +32,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 3,
           "conflict_style": "collaborative problem-solver",
@@ -91,7 +91,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 4,
           "conflict_style": "needs time to process first",
@@ -150,7 +150,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "unsure",
           "career_centrality": 4,
           "conflict_style": "direct and immediate",
@@ -209,7 +209,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 5,
           "conflict_style": "collaborative problem-solver",
@@ -268,7 +268,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term, open to short-term",
+          "relationship_intent": "in between",
           "wants_kids": "yes",
           "career_centrality": 4,
           "conflict_style": "direct and immediate",
@@ -327,7 +327,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "already have kids, done",
           "career_centrality": 4,
           "conflict_style": "needs time to process first",
@@ -388,7 +388,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "not sure yet, figuring it out",
+          "relationship_intent": "in between",
           "wants_kids": "unsure",
           "career_centrality": 3,
           "conflict_style": "needs time to process first",
@@ -447,7 +447,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 5,
           "conflict_style": "direct and immediate",
@@ -506,7 +506,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 4,
           "conflict_style": "collaborative problem-solver",
@@ -565,7 +565,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term, open to short-term",
+          "relationship_intent": "in between",
           "wants_kids": "unsure",
           "career_centrality": 3,
           "conflict_style": "avoids conflict, works on it",
@@ -624,7 +624,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 3,
           "conflict_style": "collaborative problem-solver",
@@ -683,7 +683,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "unsure",
           "career_centrality": 4,
           "conflict_style": "needs time to process first",
@@ -742,7 +742,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "not sure yet, figuring it out",
+          "relationship_intent": "in between",
           "wants_kids": "unsure",
           "career_centrality": 3,
           "conflict_style": "avoids conflict, works on it",
@@ -801,7 +801,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 4,
           "conflict_style": "direct and immediate",
@@ -860,7 +860,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "already have kids, done",
           "career_centrality": 3,
           "conflict_style": "collaborative problem-solver",
@@ -919,7 +919,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term, open to short-term",
+          "relationship_intent": "in between",
           "wants_kids": "unsure",
           "career_centrality": 2,
           "conflict_style": "needs time to process first",
@@ -978,7 +978,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "unsure",
           "career_centrality": 3,
           "conflict_style": "direct and immediate",
@@ -1037,7 +1037,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term, open to short-term",
+          "relationship_intent": "in between",
           "wants_kids": "no",
           "career_centrality": 4,
           "conflict_style": "direct and immediate",
@@ -1096,7 +1096,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 3,
           "conflict_style": "collaborative problem-solver",
@@ -1155,7 +1155,7 @@
       },
       "questionnaire": {
         "values_lifestyle": {
-          "relationship_intent": "long-term relationship",
+          "relationship_intent": "serious",
           "wants_kids": "yes",
           "career_centrality": 4,
           "conflict_style": "direct and immediate",

@@ -24,10 +24,16 @@ export function MatchModal({ visible, name, physicalDescription, onClose }: Prop
             <View style={styles.lookBox}>
               <LookRow label="Favorite feature" value={physicalDescription.favorite_feature} />
               <LookRow label="Style & vibe" value={physicalDescription.style_and_vibe} />
-              <LookRow label="Hair" value={physicalDescription.hair} />
+              <LookRow
+                label="Hair"
+                value={[physicalDescription.hair_color, physicalDescription.hair].filter(Boolean).join(", ")}
+              />
+              {physicalDescription.eye_color ? <LookRow label="Eyes" value={physicalDescription.eye_color} /> : null}
               <LookRow label="People notice" value={physicalDescription.energy_others_notice} />
               {physicalDescription.build ? <LookRow label="Build" value={physicalDescription.build} /> : null}
-              {physicalDescription.height ? <LookRow label="Height" value={physicalDescription.height} /> : null}
+              {physicalDescription.height_band || physicalDescription.height ? (
+                <LookRow label="Height" value={(physicalDescription.height_band ?? physicalDescription.height) as string} />
+              ) : null}
               {physicalDescription.signature_detail ? <LookRow label="Signature detail" value={physicalDescription.signature_detail} /> : null}
             </View>
           )}
