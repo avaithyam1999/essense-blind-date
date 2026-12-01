@@ -66,6 +66,7 @@ export default function Questionnaire() {
   const nextIdRef = useRef(1);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const scrollRef = useRef<ScrollView>(null);
+  const fade = useRef(new Animated.Value(1)).current;
   // What to run once a narrator line has finished typing, by chat item id.
   const afterTypedRef = useRef(new Map<number, () => void>());
 
@@ -104,6 +105,20 @@ export default function Questionnaire() {
     setStepIndex((i) => i + 1);
   }
 
+  // Once a question and its answer are done, the screen fades out and
+  // clears, so only the current question is ever on screen (no chat log).
+  function finishExchange(hold = 0) {
+    setAwaiting({ mode: "idle" });
+    later(hold, () => {
+      Animated.timing(fade, { toValue: 0, duration: 280, useNativeDriver: false }).start(() => {
+        afterTypedRef.current.clear();
+        setItems([]);
+        fade.setValue(1);
+        advance();
+      });
+    });
+  }
+
   function recordAnswer(key: string, value: unknown) {
     answersRef.current[key] = value;
     delete answersRef.current[customKey(key)];
@@ -127,22 +142,23 @@ export default function Questionnaire() {
     setProgress(handledRef.current.size / QUESTIONS.length);
   }
 
-  // After an answer lands: matchmaker quip, then stat pill, then next step.
+  // After an answer lands: a short reply and/or stat pill, a beat to read
+  // it, then the screen clears for the next question.
   function afterPayoff(payoff: Payoff | undefined) {
     if (payoff?.quip) {
-      sayThen(payoff.quip, 800, () => {
+      sayThen(payoff.quip, 600, () => {
         if (payoff.stat) {
           pushItem("stat", payoff.stat);
-          later(700, advance);
+          finishExchange(1800);
         } else {
-          later(250, advance);
+          finishExchange(1100);
         }
       });
     } else if (payoff?.stat) {
       pushItem("stat", payoff.stat);
-      later(700, advance);
+      finishExchange(1800);
     } else {
-      later(250, advance);
+      finishExchange(500);
     }
   }
 
@@ -201,7 +217,7 @@ export default function Questionnaire() {
     pushItem("me", "Skip");
     setAwaiting({ mode: "idle" });
     recordSkip(step.pick.key);
-    later(250, advance);
+    finishExchange(400);
   }
 
   function sendCustom(step: ChipsStep) {
@@ -250,8 +266,8 @@ export default function Questionnaire() {
     setDraft("");
     setAwaiting({ mode: "idle" });
     recordSkip(step.question.key);
-    if (step.skipQuip) sayThen(step.skipQuip, 700, advance);
-    else advance();
+    if (step.skipQuip) sayThen(step.skipQuip, 600, () => finishExchange(1100));
+    else finishExchange();
   }
 
   async function saveAndContinue() {
@@ -302,125 +318,127 @@ export default function Questionnaire() {
         <View style={[styles.progressFill, { width: `${4 + progress * 96}%` }]} />
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={styles.chat}
-        contentContainerStyle={styles.chatContent}
-        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        keyboardShouldPersistTaps="handled"
-      >
-        {items.map((item) => {
-          if (item.type === "mm") {
+      <Animated.View style={[styles.chat, { opacity: fade }]}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.chat}
+          contentContainerStyle={styles.chatContent}
+          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+          keyboardShouldPersistTaps="handled"
+        >
+          {items.map((item) => {
+            if (item.type === "mm") {
+              return (
+                <TypedText
+                  key={item.id}
+                  text={item.text}
+                  style={styles.mm}
+                  emStyle={styles.mmEm}
+                  onDone={() => lineTyped(item.id)}
+                />
+              );
+            }
+            if (item.type === "me") {
+              return (
+                <View key={item.id} style={styles.me}>
+                  <Text style={styles.meText}>{item.text}</Text>
+                </View>
+              );
+            }
             return (
-              <TypedText
-                key={item.id}
-                text={item.text}
-                style={styles.mm}
-                emStyle={styles.mmEm}
-                onDone={() => lineTyped(item.id)}
-              />
-            );
-          }
-          if (item.type === "me") {
-            return (
-              <View key={item.id} style={styles.me}>
-                <Text style={styles.meText}>{item.text}</Text>
+              <View key={item.id} style={styles.stat}>
+                <Text style={styles.statText}>{item.text}</Text>
               </View>
             );
-          }
-          return (
-            <View key={item.id} style={styles.stat}>
-              <Text style={styles.statText}>{item.text}</Text>
-            </View>
-          );
-        })}
+          })}
 
-        {typing && <TypingDots />}
+          {typing && <TypingDots />}
 
-        {awaiting.mode === "button" && (
-          <Pressable style={styles.cta} onPress={advance}>
-            <Text style={styles.ctaText}>{awaiting.label}</Text>
-          </Pressable>
-        )}
-
-        {awaiting.mode === "chips" && (
-          <View style={styles.chips}>
-            {awaiting.step.question.options?.map((opt) => (
-              <Pressable key={opt.value} style={styles.chip} onPress={() => pickChip(awaiting.step, opt)}>
-                <Text style={styles.chipText}>{opt.label}</Text>
-              </Pressable>
-            ))}
-            {awaiting.step.question.allowCustom && (
-              <Pressable
-                style={[styles.chip, styles.chipDashed]}
-                onPress={() => {
-                  setDraft("");
-                  setAwaiting({ mode: "chips-custom", step: awaiting.step });
-                }}
-              >
-                <Text style={styles.chipText}>None of these — I'll say it my way</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        {awaiting.mode === "quick" && (
-          <View style={styles.chips}>
-            {[awaiting.step.pick.a, awaiting.step.pick.mid, awaiting.step.pick.b].map(
-              (opt) =>
-                opt && (
-                  <Pressable key={String(opt.value)} style={styles.chip} onPress={() => pickQuick(awaiting.step, opt)}>
-                    <Text style={styles.chipText}>{opt.label}</Text>
-                  </Pressable>
-                )
-            )}
-            {awaiting.step.pick.skippable && (
-              <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => skipQuick(awaiting.step)}>
-                <Text style={styles.chipText}>Skip this one</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        {awaiting.mode === "chips-custom" && (
-          <View style={styles.chips}>
-            <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => setAwaiting({ mode: "chips", step: awaiting.step })}>
-              <Text style={styles.chipText}>Actually, show me the options again</Text>
+          {awaiting.mode === "button" && (
+            <Pressable style={styles.cta} onPress={() => finishExchange()}>
+              <Text style={styles.ctaText}>{awaiting.label}</Text>
             </Pressable>
-          </View>
-        )}
+          )}
 
-        {awaiting.mode === "multi" && (
-          <View style={styles.cloudWrap}>
-            <View style={styles.cloud}>
-              {awaiting.step.question.options?.map((opt) => {
-                const selected = awaiting.picks.includes(opt.value);
-                return (
-                  <Pressable
-                    key={opt.value}
-                    style={[styles.cloudChip, selected && styles.cloudChipSelected]}
-                    onPress={() => togglePick(awaiting.step, opt.value)}
-                  >
-                    <Text style={[styles.cloudChipText, selected && styles.cloudChipTextSelected]}>{opt.label}</Text>
-                  </Pressable>
-                );
-              })}
+          {awaiting.mode === "chips" && (
+            <View style={styles.chips}>
+              {awaiting.step.question.options?.map((opt) => (
+                <Pressable key={opt.value} style={styles.chip} onPress={() => pickChip(awaiting.step, opt)}>
+                  <Text style={styles.chipText}>{opt.label}</Text>
+                </Pressable>
+              ))}
+              {awaiting.step.question.allowCustom && (
+                <Pressable
+                  style={[styles.chip, styles.chipDashed]}
+                  onPress={() => {
+                    setDraft("");
+                    setAwaiting({ mode: "chips-custom", step: awaiting.step });
+                  }}
+                >
+                  <Text style={styles.chipText}>None of these — I'll say it my way</Text>
+                </Pressable>
+              )}
             </View>
-            <View style={styles.cloudFoot}>
-              <Text style={styles.cloudCount}>
-                {awaiting.picks.length} / {awaiting.step.question.maxSelect ?? "∞"}
-              </Text>
-              <Pressable
-                style={[styles.cta, awaiting.picks.length === 0 && styles.ctaDisabled]}
-                disabled={awaiting.picks.length === 0}
-                onPress={() => confirmPicks(awaiting.step, awaiting.picks)}
-              >
-                <Text style={styles.ctaText}>Lock them in</Text>
+          )}
+
+          {awaiting.mode === "quick" && (
+            <View style={styles.chips}>
+              {[awaiting.step.pick.a, awaiting.step.pick.mid, awaiting.step.pick.b].map(
+                (opt) =>
+                  opt && (
+                    <Pressable key={String(opt.value)} style={styles.chip} onPress={() => pickQuick(awaiting.step, opt)}>
+                      <Text style={styles.chipText}>{opt.label}</Text>
+                    </Pressable>
+                  )
+              )}
+              {awaiting.step.pick.skippable && (
+                <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => skipQuick(awaiting.step)}>
+                  <Text style={styles.chipText}>Skip this one</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {awaiting.mode === "chips-custom" && (
+            <View style={styles.chips}>
+              <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => setAwaiting({ mode: "chips", step: awaiting.step })}>
+                <Text style={styles.chipText}>Actually, show me the options again</Text>
               </Pressable>
             </View>
-          </View>
-        )}
-      </ScrollView>
+          )}
+
+          {awaiting.mode === "multi" && (
+            <View style={styles.cloudWrap}>
+              <View style={styles.cloud}>
+                {awaiting.step.question.options?.map((opt) => {
+                  const selected = awaiting.picks.includes(opt.value);
+                  return (
+                    <Pressable
+                      key={opt.value}
+                      style={[styles.cloudChip, selected && styles.cloudChipSelected]}
+                      onPress={() => togglePick(awaiting.step, opt.value)}
+                    >
+                      <Text style={[styles.cloudChipText, selected && styles.cloudChipTextSelected]}>{opt.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={styles.cloudFoot}>
+                <Text style={styles.cloudCount}>
+                  {awaiting.picks.length} / {awaiting.step.question.maxSelect ?? "∞"}
+                </Text>
+                <Pressable
+                  style={[styles.cta, awaiting.picks.length === 0 && styles.ctaDisabled]}
+                  disabled={awaiting.picks.length === 0}
+                  onPress={() => confirmPicks(awaiting.step, awaiting.picks)}
+                >
+                  <Text style={styles.ctaText}>Lock them in</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
 
       {(awaiting.mode === "text" || awaiting.mode === "chips-custom") && (
         <View style={styles.inputBar}>
@@ -602,7 +620,7 @@ const styles = StyleSheet.create({
   progressTrack: { height: 3, marginHorizontal: 22, marginBottom: 4, backgroundColor: theme.colors.border, borderRadius: 2, overflow: "hidden" },
   progressFill: { height: 3, backgroundColor: theme.colors.accent, borderRadius: 2 },
   chat: { flex: 1 },
-  chatContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28, gap: 14 },
+  chatContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28, gap: 14 },
   mm: { fontFamily: theme.fonts.serif, fontSize: 17.5, lineHeight: 26, color: theme.colors.textPrimary, maxWidth: "92%" },
   mmEm: { fontStyle: "italic", color: theme.colors.accent },
   me: {
