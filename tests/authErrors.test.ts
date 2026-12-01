@@ -21,3 +21,19 @@ describe("friendlyAuthError", () => {
     expect(friendlyAuthError("Something odd")).toBe("Something odd");
   });
 });
+
+import { connectionErrorText, isConnectionError } from "../lib/authErrors";
+
+describe("connection error details", () => {
+  it("shows the real error and the server host, never a key", () => {
+    const t = connectionErrorText(new TypeError("Failed to fetch"), "https://abc.supabase.co");
+    expect(t).toContain("Couldn't reach the server");
+    expect(t).toContain("Failed to fetch · server: abc.supabase.co");
+    expect(connectionErrorText("x", undefined)).toContain("server: not set");
+  });
+
+  it("spots connection failures", () => {
+    expect(isConnectionError("TypeError: Failed to fetch")).toBe(true);
+    expect(isConnectionError("Invalid login credentials")).toBe(false);
+  });
+});
