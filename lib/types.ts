@@ -19,42 +19,36 @@ export type ConflictStyle =
   | "collaborative problem-solver"
   | "avoids conflict, works on it";
 
+// Tap answers use canonical values; open answers are the person's words.
+// Older profiles also hold answers to earlier tap and scale questions
+// (conflict_style, chronotype, career_centrality, ...).
 export interface ValuesLifestyleAnswers {
   relationship_intent: RelationshipIntent;
   wants_kids: WantsKids;
-  career_centrality: number; // 1-5
-  conflict_style: ConflictStyle;
   substance_use: string;
-  chronotype: "early bird" | "night owl" | "somewhere in between";
-  routine_vs_spontaneity: number; // 1-5
-  religion_importance?: number; // 1-5, skippable
-  politics_importance?: number; // 1-5, skippable
+  [key: string]: unknown;
 }
 
 export interface InterestAnswers {
   top_hobbies: string[];
-  social_battery: number; // 1-5
-  travel_frequency: string;
-  fitness_level: string;
-  food_style: string;
-  music_taste?: string; // skippable, flavor only
-  media_taste?: string; // skippable, flavor only
+  [key: string]: unknown;
 }
 
 export interface PersonalityAnswers {
-  social_energy_scale: number; // 1-5
-  planner_vs_spontaneous: number; // 1-5
-  emotional_expressiveness: number; // 1-5
-  humor_style: string;
-  love_language: string;
-  recharge_style: string;
-  communication_style: string;
+  [key: string]: unknown;
+}
+
+export interface OpenAnswer {
+  key: string;
+  prompt: string;
+  text: string;
 }
 
 export interface QuestionnaireAnswers {
   values_lifestyle: ValuesLifestyleAnswers;
   interests: InterestAnswers;
   personality: PersonalityAnswers;
+  open_answers?: OpenAnswer[];
 }
 
 // Never includes race or ethnicity. hair_color / eye_color / height_band /

@@ -7,7 +7,7 @@
 
 import { TRAITS, TRAIT_BY_KEY } from "./traits.ts";
 import type { Question } from "./dailySet.ts";
-import type { Evidence, Interest, InterestCategory, TraitState } from "./userModel.ts";
+import type { Evidence, EvidenceSource, Interest, InterestCategory, TraitState } from "./userModel.ts";
 
 export interface StoredAnswer {
   id: string;
@@ -80,6 +80,7 @@ export function buildUnderstandingPrompt(input: {
   portrait: string;
   states: Record<string, TraitState>;
   answers: StoredAnswer[];
+  heading?: string; // defaults to "Today's answers"
 }): { system: string; user: string } {
   const catalog = TRAITS.map((t) => `${t.key}: 0 = "${t.low}", 100 = "${t.high}"`).join("\n");
   const known = TRAITS.filter((t) => (input.states[t.key]?.confidence ?? 0) > 0)
@@ -118,7 +119,7 @@ ${input.portrait || "(none yet)"}
 
 Current trait estimates: ${known || "(none yet)"}
 
-Today's answers:
+${input.heading ?? "Today's answers"}:
 ${today || "(all skipped)"}`;
 
   return { system, user };
@@ -132,8 +133,16 @@ export interface Understanding {
   recognizable: boolean;
 }
 
-// Keeps only well-formed evidence about open answers from today's set.
-export function parseUnderstanding(raw: unknown, answers: StoredAnswer[]): Understanding | null {
+// Keeps only well-formed evidence about the given open answers. Onboarding
+// reads pass source "onboarding" and cap strength at 2, so a first read never
+// counts as much as something said outright in a daily answer.
+export function parseUnderstanding(
+  raw: unknown,
+  answers: StoredAnswer[],
+  opts: { source?: EvidenceSource; maxStrength?: 1 | 2 | 3 } = {}
+): Understanding | null {
+  const source = opts.source ?? "daily";
+  const maxStrength = opts.maxStrength ?? 3;
   const r = raw as Record<string, unknown> | null;
   if (!r || typeof r.portrait !== "string" || !r.portrait.trim()) return null;
   const openIds = new Set(answers.filter((a) => !a.skipped && a.question.format === "open").map((a) => a.id));
@@ -150,8 +159,8 @@ export function parseUnderstanding(raw: unknown, answers: StoredAnswer[]): Under
     evidence.push({
       trait_key: x.trait_key,
       value: Math.round(value),
-      strength: strength as 1 | 2 | 3,
-      source: "daily",
+      strength: Math.min(strength, maxStrength) as 1 | 2 | 3,
+      source,
       source_ref: x.answer_id,
       quote: typeof x.quote === "string" ? x.quote.slice(0, 200) : null,
     });
@@ -178,6 +187,38 @@ export function parseUnderstanding(raw: unknown, answers: StoredAnswer[]): Under
     openQuestions,
     recognizable: r.recognizable === true,
   };
+}
+
+// --- Onboarding ------------------------------------------------------------------
+
+export interface OnboardingOpenAnswer {
+  key: string;
+  prompt: string;
+  text: string;
+}
+
+// The open onboarding answers (profiles.questionnaire.open_answers) in the
+// shape the AI pass reads. Ids are "onboarding:<question key>".
+export function onboardingAnswers(questionnaire: unknown): StoredAnswer[] {
+  const list = (questionnaire as { open_answers?: unknown } | null)?.open_answers;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(
+      (a): a is OnboardingOpenAnswer =>
+        !!a &&
+        typeof (a as OnboardingOpenAnswer).key === "string" &&
+        typeof (a as OnboardingOpenAnswer).prompt === "string" &&
+        typeof (a as OnboardingOpenAnswer).text === "string" &&
+        (a as OnboardingOpenAnswer).text.trim().length > 0
+    )
+    .slice(0, 30)
+    .map((a, i) => ({
+      id: `onboarding:${a.key}`,
+      question: { index: i, slot: "story", text: a.prompt.slice(0, 300), format: "open", targets: [] },
+      answer_text: a.text.slice(0, 4000),
+      answer_value: null,
+      skipped: false,
+    }));
 }
 
 // --- The "getting to know you" message ------------------------------------------
