@@ -8,7 +8,7 @@ import { theme } from "@/lib/theme";
 import { BRAND } from "@/lib/brand";
 import { SwipeCard } from "@/components/SwipeCard";
 import { MatchModal } from "@/components/MatchModal";
-import { consumeQueueStale, fetchTodaysPrompt } from "@/lib/dailyQuestion";
+import { consumeQueueStale, fetchTodaysSet, remaining as unansweredQuestions } from "@/lib/dailySet";
 import type { PhysicalDescription, QueueCandidate } from "@/lib/types";
 
 export default function Swipe() {
@@ -38,14 +38,14 @@ export default function Swipe() {
     loadQueue();
   }, [loadQueue]);
 
-  // Today's AI question: show the banner while it's unanswered. Any other
+  // Today's questions: show the banner while any are unanswered. Any other
   // outcome (done, error, backend not deployed) just hides the banner; the
   // daily screen itself handles errors and expired sessions.
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
-    fetchTodaysPrompt()
-      .then((r) => !cancelled && setDailyWaiting(r.status === "ok" && !r.prompt.answered_at))
+    fetchTodaysSet()
+      .then((r) => !cancelled && setDailyWaiting(r.status === "ok" && unansweredQuestions(r.set).length > 0))
       .catch(() => !cancelled && setDailyWaiting(false));
     return () => {
       cancelled = true;
@@ -111,7 +111,7 @@ export default function Swipe() {
 
       {dailyWaiting && (
         <Pressable style={styles.dailyBanner} onPress={() => router.push("/(main)/daily")}>
-          <Text style={styles.dailyBannerText}>✳ There's a question waiting for you today</Text>
+          <Text style={styles.dailyBannerText}>✳ Today's questions are ready</Text>
           <Text style={styles.dailyBannerArrow}>→</Text>
         </Pressable>
       )}
