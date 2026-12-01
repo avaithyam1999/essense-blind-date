@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
-import { friendlyAuthError } from "@/lib/authErrors";
+import { connectionErrorText, friendlyAuthError, isConnectionError } from "@/lib/authErrors";
 import { Link, router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { theme } from "@/lib/theme";
@@ -22,12 +22,12 @@ export default function SignIn() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
-        setErrorText(friendlyAuthError(error.message));
+        setErrorText(isConnectionError(error.message) ? connectionErrorText(error.message) : friendlyAuthError(error.message));
         return;
       }
       router.replace("/");
     } catch (e) {
-      setErrorText("Couldn't reach the server. Check your connection and try again.");
+      setErrorText(connectionErrorText(e));
     } finally {
       setSubmitting(false);
     }

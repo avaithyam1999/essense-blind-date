@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
-import { friendlyAuthError } from "@/lib/authErrors";
+import { connectionErrorText, friendlyAuthError, isConnectionError } from "@/lib/authErrors";
 import { Link, router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { theme } from "@/lib/theme";
@@ -31,7 +31,10 @@ export default function SignUp() {
         },
       });
       if (error) {
-        setMessage({ kind: "error", text: friendlyAuthError(error.message) });
+        setMessage({
+          kind: "error",
+          text: isConnectionError(error.message) ? connectionErrorText(error.message) : friendlyAuthError(error.message),
+        });
         return;
       }
       // With "Confirm email" on, Supabase doesn't return an error for an
@@ -48,7 +51,7 @@ export default function SignUp() {
       }
       router.replace("/(onboarding)/basic-info");
     } catch (e) {
-      setMessage({ kind: "error", text: "Couldn't reach the server. Check your connection and try again." });
+      setMessage({ kind: "error", text: connectionErrorText(e) });
     } finally {
       setSubmitting(false);
     }
