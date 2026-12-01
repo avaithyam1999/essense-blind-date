@@ -17,8 +17,7 @@ import { useAuth } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
 import { BRAND } from "@/lib/brand";
 import { QUESTIONS, type QuestionOption } from "@/lib/questions";
-import { SCRIPT, type Payoff, type Step } from "@/lib/onboardingScript";
-import { RapidFireDeck } from "@/components/RapidFireDeck";
+import { SCRIPT, type Payoff, type QuickOption, type Step } from "@/lib/onboardingScript";
 import type { QuestionnaireAnswers } from "@/lib/types";
 
 type AnswerMap = Record<string, unknown>;
@@ -36,7 +35,7 @@ type ChatItem =
 type ChipsStep = Extract<Step, { kind: "chips" }>;
 type MultiStep = Extract<Step, { kind: "multi" }>;
 type TextStep = Extract<Step, { kind: "text" }>;
-type DeckStep = Extract<Step, { kind: "deck" }>;
+type QuickStep = Extract<Step, { kind: "quick" }>;
 
 type Awaiting =
   | { mode: "idle" }
@@ -45,12 +44,12 @@ type Awaiting =
   | { mode: "chips-custom"; step: ChipsStep }
   | { mode: "multi"; step: MultiStep; picks: string[] }
   | { mode: "text"; step: TextStep }
-  | { mode: "deck"; step: DeckStep }
+  | { mode: "quick"; step: QuickStep }
   | { mode: "finale" };
 
-// The matchmaker-chat questionnaire (see lib/onboardingScript.ts for the
-// flow itself). One conversation spine; rapid-fire decks and the finale
-// slide over it as panels.
+// The onboarding chat (see lib/onboardingScript.ts for the flow itself).
+// One conversation: every answer is a tap or a few words, and the narrator's
+// lines type themselves out. The finale slides over it as a panel.
 export default function Questionnaire() {
   const { session } = useAuth();
   const [stepIndex, setStepIndex] = useState(0);
@@ -67,6 +66,8 @@ export default function Questionnaire() {
   const nextIdRef = useRef(1);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const scrollRef = useRef<ScrollView>(null);
+  // What to run once a narrator line has finished typing, by chat item id.
+  const afterTypedRef = useRef(new Map<number, () => void>());
 
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
@@ -74,17 +75,28 @@ export default function Questionnaire() {
     timersRef.current.push(setTimeout(fn, ms));
   }
 
-  function pushItem(type: ChatItem["type"], text: string) {
-    setItems((prev) => [...prev, { id: nextIdRef.current++, type, text }]);
+  function pushItem(type: ChatItem["type"], text: string): number {
+    const id = nextIdRef.current++;
+    setItems((prev) => [...prev, { id, type, text }]);
+    return id;
   }
 
+  // A short "..." pause, then the line types itself out; `then` runs once
+  // the last character is on screen.
   function sayThen(text: string, delay: number, then: () => void) {
     setTyping(true);
-    later(delay, () => {
+    later(Math.min(delay, 600), () => {
       setTyping(false);
+      const id = nextIdRef.current;
+      afterTypedRef.current.set(id, () => later(250, then));
       pushItem("mm", text);
-      later(250, then);
     });
+  }
+
+  function lineTyped(id: number) {
+    const fn = afterTypedRef.current.get(id);
+    afterTypedRef.current.delete(id);
+    fn?.();
   }
 
   function advance() {
@@ -161,8 +173,8 @@ export default function Questionnaire() {
           setAwaiting({ mode: "text", step });
         });
         break;
-      case "deck":
-        setAwaiting({ mode: "deck", step });
+      case "quick":
+        sayThen(step.pick.ask, 700, () => setAwaiting({ mode: "quick", step }));
         break;
       case "finale":
         setAwaiting({ mode: "finale" });
@@ -176,6 +188,20 @@ export default function Questionnaire() {
     setAwaiting({ mode: "idle" });
     recordAnswer(step.question.key, opt.value);
     afterPayoff(step.payoffs?.[opt.value]);
+  }
+
+  function pickQuick(step: QuickStep, opt: QuickOption) {
+    pushItem("me", opt.label);
+    setAwaiting({ mode: "idle" });
+    recordAnswer(step.pick.key, opt.value);
+    afterPayoff(opt.stat ? { stat: opt.stat } : undefined);
+  }
+
+  function skipQuick(step: QuickStep) {
+    pushItem("me", "Skip");
+    setAwaiting({ mode: "idle" });
+    recordSkip(step.pick.key);
+    later(250, advance);
   }
 
   function sendCustom(step: ChipsStep) {
@@ -285,7 +311,15 @@ export default function Questionnaire() {
       >
         {items.map((item) => {
           if (item.type === "mm") {
-            return <MarkupText key={item.id} text={item.text} style={styles.mm} emStyle={styles.mmEm} />;
+            return (
+              <TypedText
+                key={item.id}
+                text={item.text}
+                style={styles.mm}
+                emStyle={styles.mmEm}
+                onDone={() => lineTyped(item.id)}
+              />
+            );
           }
           if (item.type === "me") {
             return (
@@ -325,6 +359,24 @@ export default function Questionnaire() {
                 }}
               >
                 <Text style={styles.chipText}>None of these — I'll say it my way</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {awaiting.mode === "quick" && (
+          <View style={styles.chips}>
+            {[awaiting.step.pick.a, awaiting.step.pick.mid, awaiting.step.pick.b].map(
+              (opt) =>
+                opt && (
+                  <Pressable key={String(opt.value)} style={styles.chip} onPress={() => pickQuick(awaiting.step, opt)}>
+                    <Text style={styles.chipText}>{opt.label}</Text>
+                  </Pressable>
+                )
+            )}
+            {awaiting.step.pick.skippable && (
+              <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => skipQuick(awaiting.step)}>
+                <Text style={styles.chipText}>Skip this one</Text>
               </Pressable>
             )}
           </View>
@@ -396,15 +448,6 @@ export default function Questionnaire() {
         </View>
       )}
 
-      <RapidFireDeck
-        visible={awaiting.mode === "deck"}
-        title={awaiting.mode === "deck" ? awaiting.step.title : "Rapid fire"}
-        cards={awaiting.mode === "deck" ? awaiting.step.cards : []}
-        onAnswer={recordAnswer}
-        onSkip={recordSkip}
-        onComplete={advance}
-      />
-
       {awaiting.mode === "finale" && (
         <FinalePanel
           answered={answeredCount}
@@ -417,20 +460,56 @@ export default function Questionnaire() {
   );
 }
 
-// Renders *spans* in matchmaker copy as plum italics (the mockup's <em>).
-function MarkupText({ text, style, emStyle }: { text: string; style: object; emStyle: object }) {
+const MS_PER_CHAR = 22;
+
+// A narrator line that types itself out, character by character. *Spans*
+// render as plum italics (the mockup's <em>). Calls onDone once, when the
+// whole line is showing.
+function TypedText({
+  text,
+  style,
+  emStyle,
+  onDone,
+}: {
+  text: string;
+  style: object;
+  emStyle: object;
+  onDone: () => void;
+}) {
   const parts = text.split("*");
+  const total = parts.join("").length;
+  const [shown, setShown] = useState(0);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const n = Math.min(total, Math.floor((Date.now() - start) / MS_PER_CHAR) + 1);
+      setShown(n);
+      if (n >= total) {
+        clearInterval(timer);
+        doneRef.current();
+      }
+    }, MS_PER_CHAR);
+    return () => clearInterval(timer);
+  }, [total]);
+
+  let left = shown;
   return (
     <Text style={style}>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
+      {parts.map((part, i) => {
+        const visible = part.slice(0, Math.max(0, left));
+        left -= part.length;
+        if (!visible) return null;
+        return i % 2 === 1 ? (
           <Text key={i} style={emStyle}>
-            {part}
+            {visible}
           </Text>
         ) : (
-          part
-        )
-      )}
+          <Text key={i}>{visible}</Text>
+        );
+      })}
     </Text>
   );
 }

@@ -77,6 +77,7 @@ export interface PhysicalDescription {
 export interface Profile {
   id: string;
   name: string;
+  birthdate: string | null; // YYYY-MM-DD; age is worked out from it
   age: number;
   age_min_pref: number | null;
   age_max_pref: number | null;

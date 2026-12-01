@@ -4,14 +4,13 @@
 // Hard rule: every answer still lands on the canonical keys/values from
 // QUESTIONS, so lib/compatibility.ts and compute_compatibility() in
 // schema.sql need no changes. This file only decides HOW each question is
-// asked (chat chips, rapid-fire deck card, free text) and what the
-// matchmaker says back. Copy here can be rewritten freely; `value`s cannot.
+// asked (chat chips, quick this-or-that picks, free text) and what the
+// chat says back. Copy here can be rewritten freely; `value`s cannot.
 //
-// Scale questions (1-5) become deck cards: the two scaleLabels ARE the
-// anchors of the scale, so a decisive swipe maps to 1 or 5 and the
-// "somewhere in between" pill maps to 3. Values 2/4 are unreachable in this
-// UI -- accepted: gut calls are poles, and distance-based scoring handles
-// the coarser granularity fine alongside seeded 1-5 answers.
+// Scale questions (1-5) become quick picks: the two scaleLabels ARE the
+// anchors of the scale, so picking a side maps to 1 or 5 and
+// "somewhere in between" maps to 3. Values 2/4 are unreachable here --
+// accepted: gut calls are poles, and the daily questions fill in nuance.
 //
 // In matchmaker copy, *asterisks* mark the plum-italic emphasis spans
 // (rendered by the chat screen, mirroring <em> in the mockup).
@@ -23,18 +22,19 @@ export interface Payoff {
   stat?: string; // mono stat pill
 }
 
-export interface DeckSide {
+export interface QuickOption {
   label: string;
   value: string | number;
-  stat?: string;
+  stat?: string; // mono stat pill shown after picking
 }
 
-export interface DeckCardDef {
+// A fast this-or-that question answered with a tap in the chat.
+export interface QuickPickDef {
   key: string;
-  kicker: string; // small mono context line on the card
-  a: DeckSide; // left swipe
-  b: DeckSide; // right swipe
-  mid?: DeckSide; // centered pill, e.g. "Somewhere in between"
+  ask: string;
+  a: QuickOption;
+  b: QuickOption;
+  mid?: QuickOption; // e.g. "Somewhere in between", shown between a and b
   skippable?: boolean;
 }
 
@@ -49,7 +49,7 @@ export type Step =
       payoffs?: Record<string, Payoff>;
       customPayoff?: Payoff; // reply to a write-your-own answer
     }
-  | { kind: "deck"; title: string; cards: DeckCardDef[] }
+  | { kind: "quick"; pick: QuickPickDef }
   | { kind: "multi"; question: QuestionDef; payoff?: Payoff }
   | { kind: "text"; question: QuestionDef; payoff?: Payoff; skipQuip?: string }
   | { kind: "finale" };
@@ -62,23 +62,26 @@ function q(key: string): QuestionDef {
   return def;
 }
 
-// Deck card for a 1-5 scale question: poles from scaleLabels -> 1 / 5,
+// Quick pick for a 1-5 scale question: poles from scaleLabels -> 1 / 5,
 // optional middle pill -> 3.
 function scaleCard(
   key: string,
-  opts: { kicker?: string; statA?: string; statB?: string; midLabel?: string; statMid?: string }
-): DeckCardDef {
+  opts: { ask?: string; statA?: string; statB?: string; midLabel?: string; statMid?: string }
+): Step {
   const def = q(key);
   if (def.type !== "scale" || !def.scaleLabels) {
     throw new Error(`onboardingScript: "${key}" is not a scale question`);
   }
   return {
-    key,
-    kicker: opts.kicker ?? def.prompt,
-    a: { label: def.scaleLabels[0], value: 1, stat: opts.statA },
-    b: { label: def.scaleLabels[1], value: 5, stat: opts.statB },
-    mid: { label: opts.midLabel ?? "Somewhere in between", value: 3, stat: opts.statMid },
-    skippable: def.skippable,
+    kind: "quick",
+    pick: {
+      key,
+      ask: opts.ask ?? def.prompt,
+      a: { label: def.scaleLabels[0], value: 1, stat: opts.statA },
+      b: { label: def.scaleLabels[1], value: 5, stat: opts.statB },
+      mid: { label: opts.midLabel ?? "Somewhere in between", value: 3, stat: opts.statMid },
+      skippable: def.skippable,
+    },
   };
 }
 
@@ -95,38 +98,35 @@ export const SCRIPT: Step[] = [
   { kind: "say", text: "First: five snap calls. Don't think — just go with your gut." },
 
   {
-    kind: "deck",
-    title: "Rapid fire",
-    cards: [
-      {
-        key: "chronotype",
-        kicker: "When are you at your best?",
-        a: { label: "Early bird", value: "early bird", stat: "Early birds: 46% of Essense. The good pastries never sell out on your watch." },
-        b: { label: "Night owl", value: "night owl", stat: "Night owls: 54% of Essense. The city agrees with you." },
-        mid: { label: "Somewhere in between", value: "somewhere in between", stat: "The flexible middle. Rarer than both extremes, honestly." },
-      },
-      scaleCard("routine_vs_spontaneity", {
-        statA: "Routine people: 41%. Your group chat thanks you.",
-        statB: "59% throw out the plan — and somehow reservations still happen.",
-        statMid: "A routine with escape hatches. Balanced.",
-      }),
-      scaleCard("social_energy_scale", {
-        statA: "57% recharge solo. Door closed, phone down.",
-        statB: "43% need the group. Batteries included.",
-        statMid: "Ambivert, noted. You'll match widely.",
-      }),
-      scaleCard("planner_vs_spontaneous", {
-        statA: "The itinerary people. Someone has to know the gate number.",
-        statB: "Bag packed that morning — 1 in 3, and proud.",
-        statMid: "A loose plan, held loosely. Respect.",
-      }),
-      scaleCard("social_battery", {
-        statA: "Quiet-Sunday people: half of Essense. The other half is still out.",
-        statB: "More, please. The calendar fears you.",
-        statMid: "Depends on the weekend. Fair.",
-      }),
-    ],
+    kind: "quick",
+    pick: {
+      key: "chronotype",
+      ask: "When are you at your best?",
+      a: { label: "Early bird", value: "early bird", stat: "Early birds: 46% of Essense. The good pastries never sell out on your watch." },
+      b: { label: "Night owl", value: "night owl", stat: "Night owls: 54% of Essense. The city agrees with you." },
+      mid: { label: "Somewhere in between", value: "somewhere in between", stat: "The flexible middle. Rarer than both extremes, honestly." },
+    },
   },
+  scaleCard("routine_vs_spontaneity", {
+    statA: "Routine people: 41%. Your group chat thanks you.",
+    statB: "59% throw out the plan — and somehow reservations still happen.",
+    statMid: "A routine with escape hatches. Balanced.",
+  }),
+  scaleCard("social_energy_scale", {
+    statA: "57% recharge solo. Door closed, phone down.",
+    statB: "43% need the group. Batteries included.",
+    statMid: "Ambivert, noted. You'll match widely.",
+  }),
+  scaleCard("planner_vs_spontaneous", {
+    statA: "The itinerary people. Someone has to know the gate number.",
+    statB: "Bag packed that morning — 1 in 3, and proud.",
+    statMid: "A loose plan, held loosely. Respect.",
+  }),
+  scaleCard("social_battery", {
+    statA: "Quiet-Sunday people: half of Essense. The other half is still out.",
+    statB: "More, please. The calendar fears you.",
+    statMid: "Depends on the weekend. Fair.",
+  }),
 
   { kind: "say", text: "See? Painless. You're quicker than most." },
 
@@ -188,33 +188,27 @@ export const SCRIPT: Step[] = [
     },
   },
 
-  { kind: "say", text: "Quick hands again — four more, a shade deeper this time." },
-  {
-    kind: "deck",
-    title: "Rapid fire",
-    cards: [
-      scaleCard("career_centrality", {
-        statA: "Work-to-live: a quiet majority.",
-        statB: "The ambitious lane. Plenty of company there.",
-        statMid: "Ambition with office hours. Balanced.",
-      }),
-      scaleCard("emotional_expressiveness", {
-        statA: "The slow reveal. Some people love the unwrapping.",
-        statB: "An open book, large print. Refreshing.",
-        statMid: "Readable, with footnotes. Noted.",
-      }),
-      scaleCard("religion_importance", {
-        statA: "Noted — hearts over hymnals.",
-        statB: "Essential, understood. I take that seriously.",
-        statMid: "It matters some. That nuance helps me.",
-      }),
-      scaleCard("politics_importance", {
-        statA: "Noted — you vote across the aisle of the heart.",
-        statB: "Aligned or nothing. Clear, and useful.",
-        statMid: "Somewhere in the middle — like most good conversations.",
-      }),
-    ],
-  },
+  { kind: "say", text: "Quick ones again — four more, a shade deeper this time." },
+  scaleCard("career_centrality", {
+    statA: "Work-to-live: a quiet majority.",
+    statB: "The ambitious lane. Plenty of company there.",
+    statMid: "Ambition with office hours. Balanced.",
+  }),
+  scaleCard("emotional_expressiveness", {
+    statA: "The slow reveal. Some people love the unwrapping.",
+    statB: "An open book, large print. Refreshing.",
+    statMid: "Readable, with footnotes. Noted.",
+  }),
+  scaleCard("religion_importance", {
+    statA: "Noted — hearts over hymnals.",
+    statB: "Essential, understood. I take that seriously.",
+    statMid: "It matters some. That nuance helps me.",
+  }),
+  scaleCard("politics_importance", {
+    statA: "Noted — you vote across the aisle of the heart.",
+    statB: "Aligned or nothing. Clear, and useful.",
+    statMid: "Somewhere in the middle — like most good conversations.",
+  }),
   {
     kind: "say",
     text: "For the record: the religion-and-politics stuff is only ever used to *match you better*. It's never shown to anyone.",
@@ -352,7 +346,7 @@ export const SCRIPT: Step[] = [
     payoff: { quip: "Good friends, good sentence." },
   },
 
-  { kind: "phase", label: "deck unlocked" },
+  { kind: "phase", label: "all set" },
   {
     kind: "say",
     text: "That's everything I need for today. Your profile does the talking from here — and it gets sharper every time we talk.",
@@ -367,7 +361,7 @@ export function scriptQuestionKeys(script: Step[]): string[] {
   const keys: string[] = [];
   for (const step of script) {
     if (step.kind === "chips" || step.kind === "multi" || step.kind === "text") keys.push(step.question.key);
-    if (step.kind === "deck") keys.push(...step.cards.map((c) => c.key));
+    if (step.kind === "quick") keys.push(step.pick.key);
   }
   return keys;
 }

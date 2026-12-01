@@ -6,15 +6,17 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
 import type { Gender } from "@/lib/types";
+import { MIN_AGE, parseBirthdate } from "@/lib/age";
 
 const GENDERS: Gender[] = ["woman", "man", "nonbinary"];
-const MIN_AGE = 21;
 const MAX_AGE = 99;
 
 export default function BasicInfo() {
   const { session } = useAuth();
   const [name, setName] = useState("");
-  const [age, setAge] = useState("");
+  const [month, setMonth] = useState("");
+  const [day, setDay] = useState("");
+  const [year, setYear] = useState("");
   const [ageMin, setAgeMin] = useState("");
   const [ageMax, setAgeMax] = useState("");
   const [gender, setGender] = useState<Gender | null>(null);
@@ -28,14 +30,19 @@ export default function BasicInfo() {
   }
 
   async function handleContinue() {
-    const ageNum = parseInt(age, 10);
     const minNum = parseInt(ageMin, 10);
     const maxNum = parseInt(ageMax, 10);
-    if (!name.trim() || !ageNum || !gender || seeking.length === 0 || !city.trim() || !minNum || !maxNum) {
-      notify("A few fields still need filling in", "Name, age, gender, who you're interested in, the age range you'd date, and city are all required.");
+    const hasBirthday = month.trim() && day.trim() && year.trim();
+    if (!name.trim() || !hasBirthday || !gender || seeking.length === 0 || !city.trim() || !minNum || !maxNum) {
+      notify("A few fields still need filling in", "Name, birthday, gender, who you're interested in, the age range you'd date, and city are all required.");
       return;
     }
-    if (ageNum < MIN_AGE) {
+    const born = parseBirthdate(month, day, year);
+    if ("error" in born) {
+      notify("Check your birthday", born.error);
+      return;
+    }
+    if (born.age < MIN_AGE) {
       notify("Essense is 21+", "You need to be at least 21 to join.");
       return;
     }
@@ -50,7 +57,8 @@ export default function BasicInfo() {
       {
         id: session.user.id,
         name: name.trim(),
-        age: ageNum,
+        birthdate: born.birthdate,
+        age: born.age, // the database recomputes this from birthdate
         age_min_pref: minNum,
         age_max_pref: maxNum,
         gender,
@@ -77,14 +85,36 @@ export default function BasicInfo() {
       <Text style={styles.subtitle}>This won't be shown until someone matches with you.</Text>
 
       <TextInput style={styles.input} placeholder="First name" placeholderTextColor={theme.colors.textMuted} value={name} onChangeText={setName} />
-      <TextInput
-        style={styles.input}
-        placeholder="Your age (21+)"
-        placeholderTextColor={theme.colors.textMuted}
-        keyboardType="number-pad"
-        value={age}
-        onChangeText={setAge}
-      />
+      <Text style={styles.label}>Birthday (21+)</Text>
+      <View style={styles.rangeRow}>
+        <TextInput
+          style={[styles.input, styles.rangeInput]}
+          placeholder="MM"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          maxLength={2}
+          value={month}
+          onChangeText={setMonth}
+        />
+        <TextInput
+          style={[styles.input, styles.rangeInput]}
+          placeholder="DD"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          maxLength={2}
+          value={day}
+          onChangeText={setDay}
+        />
+        <TextInput
+          style={[styles.input, styles.yearInput]}
+          placeholder="YYYY"
+          placeholderTextColor={theme.colors.textMuted}
+          keyboardType="number-pad"
+          maxLength={4}
+          value={year}
+          onChangeText={setYear}
+        />
+      </View>
 
       <Text style={styles.label}>Ages you'd like to meet</Text>
       <View style={styles.rangeRow}>
@@ -160,6 +190,7 @@ const styles = StyleSheet.create({
   },
   rangeRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   rangeInput: { flex: 1 },
+  yearInput: { flex: 1.6 },
   rangeDash: { fontSize: 14, color: theme.colors.textSecondary, marginBottom: 14 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
   chip: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.pill, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: "#fff" },

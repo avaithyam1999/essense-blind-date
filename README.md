@@ -120,6 +120,10 @@ supabase functions deploy daily-set
 
 Without the key, every question comes from the hand-written fallbacks and open answers wait unread. The older one-question `daily-question` function is no longer used by the app.
 
+### Date of birth
+
+Sign-up asks for a birthday, not an age. In the SQL Editor, run `supabase/birthdate.sql` (after `daily-sets.sql`). It adds `profiles.birthdate`, sets `age` from it on every save (refusing anyone under 21), and schedules a daily job that updates ages as birthdays pass.
+
 ## How the pieces map to the design decisions
 
 - `lib/questions.ts` — the ~28-question onboarding bank (values/lifestyle, interests, personality), with skippable flavor questions.
