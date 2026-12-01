@@ -17,8 +17,7 @@ import { useAuth } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
 import { BRAND } from "@/lib/brand";
 import { QUESTIONS, type QuestionOption } from "@/lib/questions";
-import { SCRIPT, type Payoff, type Step } from "@/lib/onboardingScript";
-import { RapidFireDeck } from "@/components/RapidFireDeck";
+import { SCRIPT, type Payoff, type QuickOption, type Step } from "@/lib/onboardingScript";
 import type { QuestionnaireAnswers } from "@/lib/types";
 
 type AnswerMap = Record<string, unknown>;
@@ -36,7 +35,7 @@ type ChatItem =
 type ChipsStep = Extract<Step, { kind: "chips" }>;
 type MultiStep = Extract<Step, { kind: "multi" }>;
 type TextStep = Extract<Step, { kind: "text" }>;
-type DeckStep = Extract<Step, { kind: "deck" }>;
+type QuickStep = Extract<Step, { kind: "quick" }>;
 
 type Awaiting =
   | { mode: "idle" }
@@ -45,12 +44,12 @@ type Awaiting =
   | { mode: "chips-custom"; step: ChipsStep }
   | { mode: "multi"; step: MultiStep; picks: string[] }
   | { mode: "text"; step: TextStep }
-  | { mode: "deck"; step: DeckStep }
+  | { mode: "quick"; step: QuickStep }
   | { mode: "finale" };
 
-// The matchmaker-chat questionnaire (see lib/onboardingScript.ts for the
-// flow itself). One conversation spine; rapid-fire decks and the finale
-// slide over it as panels.
+// The onboarding chat (see lib/onboardingScript.ts for the flow itself).
+// One conversation: every answer is a tap or a few words, and the narrator's
+// lines type themselves out. The finale slides over it as a panel.
 export default function Questionnaire() {
   const { session } = useAuth();
   const [stepIndex, setStepIndex] = useState(0);
@@ -67,6 +66,9 @@ export default function Questionnaire() {
   const nextIdRef = useRef(1);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const scrollRef = useRef<ScrollView>(null);
+  const fade = useRef(new Animated.Value(1)).current;
+  // What to run once a narrator line has finished typing, by chat item id.
+  const afterTypedRef = useRef(new Map<number, () => void>());
 
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
@@ -74,22 +76,47 @@ export default function Questionnaire() {
     timersRef.current.push(setTimeout(fn, ms));
   }
 
-  function pushItem(type: ChatItem["type"], text: string) {
-    setItems((prev) => [...prev, { id: nextIdRef.current++, type, text }]);
+  function pushItem(type: ChatItem["type"], text: string): number {
+    const id = nextIdRef.current++;
+    setItems((prev) => [...prev, { id, type, text }]);
+    return id;
   }
 
+  // A short "..." pause, then the line types itself out; `then` runs once
+  // the last character is on screen.
   function sayThen(text: string, delay: number, then: () => void) {
     setTyping(true);
-    later(delay, () => {
+    later(Math.min(delay, 600), () => {
       setTyping(false);
+      const id = nextIdRef.current;
+      afterTypedRef.current.set(id, () => later(250, then));
       pushItem("mm", text);
-      later(250, then);
     });
+  }
+
+  function lineTyped(id: number) {
+    const fn = afterTypedRef.current.get(id);
+    afterTypedRef.current.delete(id);
+    fn?.();
   }
 
   function advance() {
     setAwaiting({ mode: "idle" });
     setStepIndex((i) => i + 1);
+  }
+
+  // Once a question and its answer are done, the screen fades out and
+  // clears, so only the current question is ever on screen (no chat log).
+  function finishExchange(hold = 0) {
+    setAwaiting({ mode: "idle" });
+    later(hold, () => {
+      Animated.timing(fade, { toValue: 0, duration: 280, useNativeDriver: false }).start(() => {
+        afterTypedRef.current.clear();
+        setItems([]);
+        fade.setValue(1);
+        advance();
+      });
+    });
   }
 
   function recordAnswer(key: string, value: unknown) {
@@ -115,22 +142,23 @@ export default function Questionnaire() {
     setProgress(handledRef.current.size / QUESTIONS.length);
   }
 
-  // After an answer lands: matchmaker quip, then stat pill, then next step.
+  // After an answer lands: a short reply and/or stat pill, a beat to read
+  // it, then the screen clears for the next question.
   function afterPayoff(payoff: Payoff | undefined) {
     if (payoff?.quip) {
-      sayThen(payoff.quip, 800, () => {
+      sayThen(payoff.quip, 600, () => {
         if (payoff.stat) {
           pushItem("stat", payoff.stat);
-          later(700, advance);
+          finishExchange(1800);
         } else {
-          later(250, advance);
+          finishExchange(1100);
         }
       });
     } else if (payoff?.stat) {
       pushItem("stat", payoff.stat);
-      later(700, advance);
+      finishExchange(1800);
     } else {
-      later(250, advance);
+      finishExchange(500);
     }
   }
 
@@ -161,8 +189,8 @@ export default function Questionnaire() {
           setAwaiting({ mode: "text", step });
         });
         break;
-      case "deck":
-        setAwaiting({ mode: "deck", step });
+      case "quick":
+        sayThen(step.pick.ask, 700, () => setAwaiting({ mode: "quick", step }));
         break;
       case "finale":
         setAwaiting({ mode: "finale" });
@@ -176,6 +204,20 @@ export default function Questionnaire() {
     setAwaiting({ mode: "idle" });
     recordAnswer(step.question.key, opt.value);
     afterPayoff(step.payoffs?.[opt.value]);
+  }
+
+  function pickQuick(step: QuickStep, opt: QuickOption) {
+    pushItem("me", opt.label);
+    setAwaiting({ mode: "idle" });
+    recordAnswer(step.pick.key, opt.value);
+    afterPayoff(opt.stat ? { stat: opt.stat } : undefined);
+  }
+
+  function skipQuick(step: QuickStep) {
+    pushItem("me", "Skip");
+    setAwaiting({ mode: "idle" });
+    recordSkip(step.pick.key);
+    finishExchange(400);
   }
 
   function sendCustom(step: ChipsStep) {
@@ -224,8 +266,8 @@ export default function Questionnaire() {
     setDraft("");
     setAwaiting({ mode: "idle" });
     recordSkip(step.question.key);
-    if (step.skipQuip) sayThen(step.skipQuip, 700, advance);
-    else advance();
+    if (step.skipQuip) sayThen(step.skipQuip, 600, () => finishExchange(1100));
+    else finishExchange();
   }
 
   async function saveAndContinue() {
@@ -276,99 +318,127 @@ export default function Questionnaire() {
         <View style={[styles.progressFill, { width: `${4 + progress * 96}%` }]} />
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={styles.chat}
-        contentContainerStyle={styles.chatContent}
-        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        keyboardShouldPersistTaps="handled"
-      >
-        {items.map((item) => {
-          if (item.type === "mm") {
-            return <MarkupText key={item.id} text={item.text} style={styles.mm} emStyle={styles.mmEm} />;
-          }
-          if (item.type === "me") {
+      <Animated.View style={[styles.chat, { opacity: fade }]}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.chat}
+          contentContainerStyle={styles.chatContent}
+          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+          keyboardShouldPersistTaps="handled"
+        >
+          {items.map((item) => {
+            if (item.type === "mm") {
+              return (
+                <TypedText
+                  key={item.id}
+                  text={item.text}
+                  style={styles.mm}
+                  emStyle={styles.mmEm}
+                  onDone={() => lineTyped(item.id)}
+                />
+              );
+            }
+            if (item.type === "me") {
+              return (
+                <View key={item.id} style={styles.me}>
+                  <Text style={styles.meText}>{item.text}</Text>
+                </View>
+              );
+            }
             return (
-              <View key={item.id} style={styles.me}>
-                <Text style={styles.meText}>{item.text}</Text>
+              <View key={item.id} style={styles.stat}>
+                <Text style={styles.statText}>{item.text}</Text>
               </View>
             );
-          }
-          return (
-            <View key={item.id} style={styles.stat}>
-              <Text style={styles.statText}>{item.text}</Text>
-            </View>
-          );
-        })}
+          })}
 
-        {typing && <TypingDots />}
+          {typing && <TypingDots />}
 
-        {awaiting.mode === "button" && (
-          <Pressable style={styles.cta} onPress={advance}>
-            <Text style={styles.ctaText}>{awaiting.label}</Text>
-          </Pressable>
-        )}
-
-        {awaiting.mode === "chips" && (
-          <View style={styles.chips}>
-            {awaiting.step.question.options?.map((opt) => (
-              <Pressable key={opt.value} style={styles.chip} onPress={() => pickChip(awaiting.step, opt)}>
-                <Text style={styles.chipText}>{opt.label}</Text>
-              </Pressable>
-            ))}
-            {awaiting.step.question.allowCustom && (
-              <Pressable
-                style={[styles.chip, styles.chipDashed]}
-                onPress={() => {
-                  setDraft("");
-                  setAwaiting({ mode: "chips-custom", step: awaiting.step });
-                }}
-              >
-                <Text style={styles.chipText}>None of these — I'll say it my way</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        {awaiting.mode === "chips-custom" && (
-          <View style={styles.chips}>
-            <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => setAwaiting({ mode: "chips", step: awaiting.step })}>
-              <Text style={styles.chipText}>Actually, show me the options again</Text>
+          {awaiting.mode === "button" && (
+            <Pressable style={styles.cta} onPress={() => finishExchange()}>
+              <Text style={styles.ctaText}>{awaiting.label}</Text>
             </Pressable>
-          </View>
-        )}
+          )}
 
-        {awaiting.mode === "multi" && (
-          <View style={styles.cloudWrap}>
-            <View style={styles.cloud}>
-              {awaiting.step.question.options?.map((opt) => {
-                const selected = awaiting.picks.includes(opt.value);
-                return (
-                  <Pressable
-                    key={opt.value}
-                    style={[styles.cloudChip, selected && styles.cloudChipSelected]}
-                    onPress={() => togglePick(awaiting.step, opt.value)}
-                  >
-                    <Text style={[styles.cloudChipText, selected && styles.cloudChipTextSelected]}>{opt.label}</Text>
-                  </Pressable>
-                );
-              })}
+          {awaiting.mode === "chips" && (
+            <View style={styles.chips}>
+              {awaiting.step.question.options?.map((opt) => (
+                <Pressable key={opt.value} style={styles.chip} onPress={() => pickChip(awaiting.step, opt)}>
+                  <Text style={styles.chipText}>{opt.label}</Text>
+                </Pressable>
+              ))}
+              {awaiting.step.question.allowCustom && (
+                <Pressable
+                  style={[styles.chip, styles.chipDashed]}
+                  onPress={() => {
+                    setDraft("");
+                    setAwaiting({ mode: "chips-custom", step: awaiting.step });
+                  }}
+                >
+                  <Text style={styles.chipText}>None of these — I'll say it my way</Text>
+                </Pressable>
+              )}
             </View>
-            <View style={styles.cloudFoot}>
-              <Text style={styles.cloudCount}>
-                {awaiting.picks.length} / {awaiting.step.question.maxSelect ?? "∞"}
-              </Text>
-              <Pressable
-                style={[styles.cta, awaiting.picks.length === 0 && styles.ctaDisabled]}
-                disabled={awaiting.picks.length === 0}
-                onPress={() => confirmPicks(awaiting.step, awaiting.picks)}
-              >
-                <Text style={styles.ctaText}>Lock them in</Text>
+          )}
+
+          {awaiting.mode === "quick" && (
+            <View style={styles.chips}>
+              {[awaiting.step.pick.a, awaiting.step.pick.mid, awaiting.step.pick.b].map(
+                (opt) =>
+                  opt && (
+                    <Pressable key={String(opt.value)} style={styles.chip} onPress={() => pickQuick(awaiting.step, opt)}>
+                      <Text style={styles.chipText}>{opt.label}</Text>
+                    </Pressable>
+                  )
+              )}
+              {awaiting.step.pick.skippable && (
+                <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => skipQuick(awaiting.step)}>
+                  <Text style={styles.chipText}>Skip this one</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {awaiting.mode === "chips-custom" && (
+            <View style={styles.chips}>
+              <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => setAwaiting({ mode: "chips", step: awaiting.step })}>
+                <Text style={styles.chipText}>Actually, show me the options again</Text>
               </Pressable>
             </View>
-          </View>
-        )}
-      </ScrollView>
+          )}
+
+          {awaiting.mode === "multi" && (
+            <View style={styles.cloudWrap}>
+              <View style={styles.cloud}>
+                {awaiting.step.question.options?.map((opt) => {
+                  const selected = awaiting.picks.includes(opt.value);
+                  return (
+                    <Pressable
+                      key={opt.value}
+                      style={[styles.cloudChip, selected && styles.cloudChipSelected]}
+                      onPress={() => togglePick(awaiting.step, opt.value)}
+                    >
+                      <Text style={[styles.cloudChipText, selected && styles.cloudChipTextSelected]}>{opt.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={styles.cloudFoot}>
+                <Text style={styles.cloudCount}>
+                  {awaiting.picks.length} / {awaiting.step.question.maxSelect ?? "∞"}
+                </Text>
+                <Pressable
+                  style={[styles.cta, awaiting.picks.length === 0 && styles.ctaDisabled]}
+                  disabled={awaiting.picks.length === 0}
+                  onPress={() => confirmPicks(awaiting.step, awaiting.picks)}
+                >
+                  <Text style={styles.ctaText}>Lock them in</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
 
       {(awaiting.mode === "text" || awaiting.mode === "chips-custom") && (
         <View style={styles.inputBar}>
@@ -396,15 +466,6 @@ export default function Questionnaire() {
         </View>
       )}
 
-      <RapidFireDeck
-        visible={awaiting.mode === "deck"}
-        title={awaiting.mode === "deck" ? awaiting.step.title : "Rapid fire"}
-        cards={awaiting.mode === "deck" ? awaiting.step.cards : []}
-        onAnswer={recordAnswer}
-        onSkip={recordSkip}
-        onComplete={advance}
-      />
-
       {awaiting.mode === "finale" && (
         <FinalePanel
           answered={answeredCount}
@@ -417,20 +478,56 @@ export default function Questionnaire() {
   );
 }
 
-// Renders *spans* in matchmaker copy as plum italics (the mockup's <em>).
-function MarkupText({ text, style, emStyle }: { text: string; style: object; emStyle: object }) {
+const MS_PER_CHAR = 22;
+
+// A narrator line that types itself out, character by character. *Spans*
+// render as plum italics (the mockup's <em>). Calls onDone once, when the
+// whole line is showing.
+function TypedText({
+  text,
+  style,
+  emStyle,
+  onDone,
+}: {
+  text: string;
+  style: object;
+  emStyle: object;
+  onDone: () => void;
+}) {
   const parts = text.split("*");
+  const total = parts.join("").length;
+  const [shown, setShown] = useState(0);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const n = Math.min(total, Math.floor((Date.now() - start) / MS_PER_CHAR) + 1);
+      setShown(n);
+      if (n >= total) {
+        clearInterval(timer);
+        doneRef.current();
+      }
+    }, MS_PER_CHAR);
+    return () => clearInterval(timer);
+  }, [total]);
+
+  let left = shown;
   return (
     <Text style={style}>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
+      {parts.map((part, i) => {
+        const visible = part.slice(0, Math.max(0, left));
+        left -= part.length;
+        if (!visible) return null;
+        return i % 2 === 1 ? (
           <Text key={i} style={emStyle}>
-            {part}
+            {visible}
           </Text>
         ) : (
-          part
-        )
-      )}
+          <Text key={i}>{visible}</Text>
+        );
+      })}
     </Text>
   );
 }
@@ -523,7 +620,7 @@ const styles = StyleSheet.create({
   progressTrack: { height: 3, marginHorizontal: 22, marginBottom: 4, backgroundColor: theme.colors.border, borderRadius: 2, overflow: "hidden" },
   progressFill: { height: 3, backgroundColor: theme.colors.accent, borderRadius: 2 },
   chat: { flex: 1 },
-  chatContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28, gap: 14 },
+  chatContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28, gap: 14 },
   mm: { fontFamily: theme.fonts.serif, fontSize: 17.5, lineHeight: 26, color: theme.colors.textPrimary, maxWidth: "92%" },
   mmEm: { fontStyle: "italic", color: theme.colors.accent },
   me: {
