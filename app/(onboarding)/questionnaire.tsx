@@ -17,7 +17,7 @@ import { useAuth } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
 import { BRAND } from "@/lib/brand";
 import { QUESTIONS, type QuestionOption } from "@/lib/questions";
-import { SCRIPT, type Payoff, type QuickOption, type Step } from "@/lib/onboardingScript";
+import { SCRIPT, type Payoff, type Step } from "@/lib/onboardingScript";
 import type { QuestionnaireAnswers } from "@/lib/types";
 
 type AnswerMap = Record<string, unknown>;
@@ -35,7 +35,6 @@ type ChatItem =
 type ChipsStep = Extract<Step, { kind: "chips" }>;
 type MultiStep = Extract<Step, { kind: "multi" }>;
 type TextStep = Extract<Step, { kind: "text" }>;
-type QuickStep = Extract<Step, { kind: "quick" }>;
 
 type Awaiting =
   | { mode: "idle" }
@@ -44,7 +43,6 @@ type Awaiting =
   | { mode: "chips-custom"; step: ChipsStep }
   | { mode: "multi"; step: MultiStep; picks: string[] }
   | { mode: "text"; step: TextStep }
-  | { mode: "quick"; step: QuickStep }
   | { mode: "finale" };
 
 // The onboarding chat (see lib/onboardingScript.ts for the flow itself).
@@ -189,9 +187,6 @@ export default function Questionnaire() {
           setAwaiting({ mode: "text", step });
         });
         break;
-      case "quick":
-        sayThen(step.pick.ask, 700, () => setAwaiting({ mode: "quick", step }));
-        break;
       case "finale":
         setAwaiting({ mode: "finale" });
         break;
@@ -204,20 +199,6 @@ export default function Questionnaire() {
     setAwaiting({ mode: "idle" });
     recordAnswer(step.question.key, opt.value);
     afterPayoff(step.payoffs?.[opt.value]);
-  }
-
-  function pickQuick(step: QuickStep, opt: QuickOption) {
-    pushItem("me", opt.label);
-    setAwaiting({ mode: "idle" });
-    recordAnswer(step.pick.key, opt.value);
-    afterPayoff(opt.stat ? { stat: opt.stat } : undefined);
-  }
-
-  function skipQuick(step: QuickStep) {
-    pushItem("me", "Skip");
-    setAwaiting({ mode: "idle" });
-    recordSkip(step.pick.key);
-    finishExchange(400);
   }
 
   function sendCustom(step: ChipsStep) {
@@ -288,6 +269,11 @@ export default function Questionnaire() {
       if (value === undefined || !(key in categoryOf)) continue;
       (categoryOf[key] as unknown as AnswerMap)[key] = value;
     }
+    // Open answers again, with the question they answer, for the one-time AI
+    // read in seed-user-model.
+    grouped.open_answers = QUESTIONS.filter((q) => q.type === "text" && typeof answersRef.current[q.key] === "string").map(
+      (q) => ({ key: q.key, prompt: q.prompt, text: answersRef.current[q.key] as string })
+    );
 
     setSubmitting(true);
     const { error } = await supabase.from("profiles").update({ questionnaire: grouped }).eq("id", session.user.id);
@@ -376,24 +362,6 @@ export default function Questionnaire() {
                   }}
                 >
                   <Text style={styles.chipText}>None of these — I'll say it my way</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
-
-          {awaiting.mode === "quick" && (
-            <View style={styles.chips}>
-              {[awaiting.step.pick.a, awaiting.step.pick.mid, awaiting.step.pick.b].map(
-                (opt) =>
-                  opt && (
-                    <Pressable key={String(opt.value)} style={styles.chip} onPress={() => pickQuick(awaiting.step, opt)}>
-                      <Text style={styles.chipText}>{opt.label}</Text>
-                    </Pressable>
-                  )
-              )}
-              {awaiting.step.pick.skippable && (
-                <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => skipQuick(awaiting.step)}>
-                  <Text style={styles.chipText}>Skip this one</Text>
                 </Pressable>
               )}
             </View>

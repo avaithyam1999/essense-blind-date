@@ -330,11 +330,13 @@ const HOBBY_EVIDENCE: Record<string, [string, number][]> = {
   dancing: [["playfulness", 70]],
 };
 
-type Questionnaire = Record<string, Record<string, unknown> | undefined> | null | undefined;
+type Questionnaire = Record<string, Record<string, unknown> | unknown[] | undefined> | null | undefined;
 
 function allAnswers(questionnaire: Questionnaire): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
-  for (const group of Object.values(questionnaire ?? {})) {
+  for (const [name, group] of Object.entries(questionnaire ?? {})) {
+    // open_answers repeats the open answers with their prompts, for the AI.
+    if (name === "open_answers" || Array.isArray(group)) continue;
     if (group && typeof group === "object") Object.assign(flat, group);
   }
   return flat;

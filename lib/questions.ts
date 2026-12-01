@@ -1,17 +1,20 @@
-// The onboarding questionnaire: ~28 questions across three evenly-weighted
-// categories (values_lifestyle, interests, personality). Answers feed
-// lib/compatibility.ts and compute_compatibility() in schema.sql.
+// The onboarding questions. Most are open-ended but pointed: each one is
+// written to reveal specific traits (listed in `targets`, keys from
+// supabase/functions/_shared/traits.ts). When onboarding finishes, the
+// seed-user-model function has the AI read the open answers once and turn
+// them into trait evidence and a first portrait.
 //
-// Options are { value, label } pairs. `value` is the canonical string stored
-// in the questionnaire jsonb and compared by both scoring implementations --
-// NEVER change existing values without migrating stored answers (including
-// the seeded profiles). `label` is what the user sees, so copy there can be
-// rewritten freely.
+// A few stay as taps because matching needs a clear answer: relationship
+// type, kids, drinking, and favorite activities. Their `value`s are the
+// canonical strings stored in profiles.questionnaire -- NEVER change existing
+// values without migrating stored answers. `label` is what people see.
 //
-// Questions with `allowCustom` also accept a free-text answer. Custom answers
-// are stored under `<key>_custom` and the canonical key is left unset, so
-// scoring treats the question as skipped (excluded, never penalized) for
-// that user -- same semantics as `skippable`.
+// Older profiles still hold answers to the earlier tap and scale questions
+// (conflict_style, chronotype, career_centrality, ...). Those keys are still
+// understood by evidenceFromQuestionnaire in _shared/userModel.ts.
+//
+// Questions with `allowCustom` also accept a free-text answer, stored under
+// `<key>_custom` with the canonical key left unset.
 
 export type QuestionType = "scale" | "single_choice" | "multi_choice" | "text";
 
@@ -30,10 +33,11 @@ export interface QuestionDef {
   skippable?: boolean;
   allowCustom?: boolean; // single_choice only: offer a write-your-own answer
   maxSelect?: number; // for multi_choice, e.g. top 3 hobbies
+  targets?: string[]; // text only: trait keys the question is aimed at
 }
 
 export const QUESTIONS: QuestionDef[] = [
-  // --- Values & lifestyle (10) ---
+  // --- Values & lifestyle ---
   {
     key: "relationship_intent",
     category: "values_lifestyle",
@@ -44,8 +48,7 @@ export const QUESTIONS: QuestionDef[] = [
       { value: "in between", label: "Somewhere in between — let's see where it goes" },
       { value: "serious", label: "Something serious — a real partner" },
     ],
-  },
-  {
+  },  {
     key: "wants_kids",
     category: "values_lifestyle",
     type: "single_choice",
@@ -57,28 +60,7 @@ export const QUESTIONS: QuestionDef[] = [
       { value: "already have kids, open to more", label: "I have kids, and I'm open to more" },
       { value: "already have kids, done", label: "I have kids, and my hands are full" },
     ],
-  },
-  {
-    key: "career_centrality",
-    category: "values_lifestyle",
-    type: "scale",
-    prompt: "How big a place does work and ambition take up in your life right now?",
-    scaleLabels: ["A job's a job", "It's my whole world"],
-  },
-  {
-    key: "conflict_style",
-    category: "values_lifestyle",
-    type: "single_choice",
-    prompt: "When something's bothering you in a relationship, what do you actually do?",
-    allowCustom: true,
-    options: [
-      { value: "direct and immediate", label: "Say it right away, even if it's awkward" },
-      { value: "needs time to process first", label: "Go quiet for a bit, then talk once I've sorted my head" },
-      { value: "collaborative problem-solver", label: "Sit down together and figure it out as a team" },
-      { value: "avoids conflict, works on it", label: "Avoid it longer than I should — I'm working on that" },
-    ],
-  },
-  {
+  },  {
     key: "substance_use",
     category: "values_lifestyle",
     type: "single_choice",
@@ -90,50 +72,38 @@ export const QUESTIONS: QuestionDef[] = [
       { value: "420-friendly", label: "Not big on alcohol — 420-friendly though" },
       { value: "sober", label: "Sober, and happy about it" },
     ],
-  },
-  {
-    key: "chronotype",
-    category: "values_lifestyle",
-    type: "single_choice",
-    prompt: "When are you at your best?",
-    options: [
-      { value: "early bird", label: "Morning — I'm up with the sun" },
-      { value: "night owl", label: "Night — I come alive after dark" },
-      { value: "somewhere in between", label: "Somewhere in between" },
-    ],
-  },
-  {
-    key: "routine_vs_spontaneity",
-    category: "values_lifestyle",
-    type: "scale",
-    prompt: "Routine or spontaneity?",
-    scaleLabels: ["I love my routines", "Throw out the plan"],
-  },
-  {
-    key: "religion_importance",
-    category: "values_lifestyle",
-    type: "scale",
-    prompt: "How much does shared religion or spirituality matter in a partner?",
-    scaleLabels: ["Doesn't matter", "Essential"],
-    skippable: true,
-  },
-  {
-    key: "politics_importance",
-    category: "values_lifestyle",
-    type: "scale",
-    prompt: "How much does political alignment matter in a partner?",
-    scaleLabels: ["Doesn't matter", "Essential"],
-    skippable: true,
-  },
-  {
-    key: "ideal_weekend",
+  },  {
+    key: "late_date",
     category: "values_lifestyle",
     type: "text",
-    prompt: "Paint the picture: your ideal weekend, start to finish.",
+    prompt: "Your date is 25 minutes late and just texted “omw lol.” It bugs you. What do you actually say or do?",
+    targets: ["conflict_directness", "honesty_directness", "punctuality"],
+  },
+  {
+    key: "working_toward",
+    category: "values_lifestyle",
+    type: "text",
+    prompt: "What are you working toward right now, and how much of your week does it take up?",
+    targets: ["ambition", "need_for_space"],
+  },
+  {
+    key: "faith",
+    category: "values_lifestyle",
+    type: "text",
+    prompt: "Does faith or spirituality play a part in your life? How much would you want it in a partner's?",
+    targets: ["faith_importance"],
+    skippable: true,
+  },
+  {
+    key: "politics",
+    category: "values_lifestyle",
+    type: "text",
+    prompt: "How much do you need a partner to see the world the way you do politically? Where's the line?",
+    targets: ["politics_importance"],
     skippable: true,
   },
 
-  // --- Interests & activities (9) ---
+  // --- Interests & activities ---
   {
     key: "top_hobbies",
     category: "interests",
@@ -158,165 +128,83 @@ export const QUESTIONS: QuestionDef[] = [
       { value: "writing", label: "Writing" },
       { value: "crafting", label: "Crafting" },
     ],
-  },
-  {
-    key: "social_battery",
-    category: "interests",
-    type: "scale",
-    prompt: "A packed social weekend leaves you feeling...",
-    scaleLabels: ["Drained — I need a quiet day", "Charged up — more, please"],
-  },
-  {
-    key: "travel_frequency",
-    category: "interests",
-    type: "single_choice",
-    prompt: "How often do you get out of town?",
-    options: [
-      { value: "rarely travels", label: "Rarely — the good stuff is here" },
-      { value: "few times a year", label: "A few trips a year" },
-      { value: "monthly if possible", label: "Monthly, whenever I can swing it" },
-      { value: "constantly on the move", label: "Constantly — I'm basically a suitcase with a person attached" },
-    ],
-  },
-  {
-    key: "fitness_level",
-    category: "interests",
-    type: "single_choice",
-    prompt: "How do you and exercise get along?",
-    options: [
-      { value: "not really into it", label: "We don't, really" },
-      { value: "casually active", label: "Casually — walks, the occasional workout" },
-      { value: "regular gym-goer", label: "It's part of my week, every week" },
-      { value: "highly active/athlete", label: "Training is a big part of who I am" },
-    ],
-  },
-  {
-    key: "food_style",
-    category: "interests",
-    type: "single_choice",
-    prompt: "What's your relationship with food?",
-    allowCustom: true,
-    options: [
-      { value: "adventurous eater", label: "I'll try anything once" },
-      { value: "comfort food loyalist", label: "I know what I love, and I order it every time" },
-      { value: "health-conscious", label: "Mostly healthy — I actually read the labels" },
-      { value: "foodie/loves fine dining", label: "Food is an event — tasting menus, hidden gems" },
-    ],
-  },
-  {
-    key: "music_taste",
+  },  {
+    key: "ideal_weekend",
     category: "interests",
     type: "text",
-    prompt: "What's been on repeat lately?",
+    prompt: "Walk me through a really good Saturday, from when you wake up to when you get home.",
+    targets: ["night_owl", "social_battery", "spontaneity", "outdoorsy"],
+  },
+  {
+    key: "staying_active",
+    category: "interests",
+    type: "text",
+    prompt: "How do you like to stay active, if at all?",
+    targets: ["fitness", "outdoorsy"],
     skippable: true,
   },
   {
-    key: "media_taste",
+    key: "travel",
     category: "interests",
     type: "text",
-    prompt: "A book, movie, or show you'd actually recommend?",
+    prompt: "Last trip you took, and the next one you're itching to take?",
+    targets: ["travel_appetite", "curiosity"],
     skippable: true,
   },
   {
     key: "first_date_activity",
     category: "interests",
     type: "text",
-    prompt: "Describe a first date you'd genuinely enjoy — not the polite answer.",
+    prompt: "Describe a first date you'd genuinely enjoy, not the polite answer.",
+    targets: ["food_adventure", "curiosity", "pace"],
     skippable: true,
   },
   {
-    key: "hosting_style",
+    key: "music_taste",
     category: "interests",
-    type: "single_choice",
-    prompt: "It's Saturday night and there's a party. Where are you?",
-    options: [
-      { value: "hosting it", label: "It's at my place — I'm hosting" },
-      { value: "the last one to leave", label: "There until the lights come on" },
-      { value: "there for an hour, then gone", label: "One good hour, then I vanish" },
-      { value: "not there", label: "Not there — you'll get my recap over coffee" },
-    ],
+    type: "text",
+    prompt: "What's on repeat lately? A song, a show, a book, anything.",
+    targets: [],
+    skippable: true,
   },
 
-  // --- Personality (9) ---
+  // --- Personality ---
   {
-    key: "social_energy_scale",
+    key: "last_minute_plans",
     category: "personality",
-    type: "scale",
-    prompt: "Where does your energy come from?",
-    scaleLabels: ["Time alone", "Time with people"],
+    type: "text",
+    prompt: "A friend texts at 6pm: “drinks in an hour?” You had no plans. What happens next, honestly?",
+    targets: ["spontaneity", "social_battery"],
   },
   {
-    key: "planner_vs_spontaneous",
+    key: "rough_week",
     category: "personality",
-    type: "scale",
-    prompt: "There's a trip coming up. What does your version of “ready” look like?",
-    scaleLabels: ["Spreadsheet and printed tickets", "A bag packed that morning"],
+    type: "text",
+    prompt: "After a rough week, what puts you back together?",
+    targets: ["social_battery", "need_for_space", "emotional_openness"],
+    skippable: true,
   },
   {
-    key: "emotional_expressiveness",
+    key: "show_care",
     category: "personality",
-    type: "scale",
-    prompt: "How easily do your feelings show?",
-    scaleLabels: ["I keep them close", "You'll know within ten seconds"],
+    type: "text",
+    prompt: "How do you show someone you care, without saying it?",
+    targets: ["physical_affection", "warmth", "emotional_openness"],
   },
   {
-    key: "humor_style",
+    key: "laugh",
     category: "personality",
-    type: "single_choice",
-    prompt: "What actually makes you laugh?",
-    allowCustom: true,
-    options: [
-      { value: "dry/sarcastic", label: "Deadpan delivery and well-placed sarcasm" },
-      { value: "silly/goofy", label: "Pure silliness — the dumber the better" },
-      { value: "witty/quick", label: "Quick wit and wordplay" },
-      { value: "dark humor", label: "The jokes you check the room before making" },
-      { value: "punny", label: "Puns. I will not be apologizing" },
-      { value: "observational", label: "The comedy of everyday life" },
-    ],
-  },
-  {
-    key: "love_language",
-    category: "personality",
-    type: "single_choice",
-    prompt: "How do you naturally show someone you care?",
-    options: [
-      { value: "words of affirmation", label: "I tell them — often, and specifically" },
-      { value: "quality time", label: "I give them my full attention and my time" },
-      { value: "acts of service", label: "I do things — fix it, cook it, handle it" },
-      { value: "physical touch", label: "I'm a hand-holder, a hugger, always close" },
-      { value: "gifts", label: "I find them the perfect little thing" },
-    ],
-  },
-  {
-    key: "recharge_style",
-    category: "personality",
-    type: "single_choice",
-    prompt: "Rough week. How do you put yourself back together?",
-    allowCustom: true,
-    options: [
-      { value: "alone time", label: "Door closed, phone down, alone" },
-      { value: "time with close friends", label: "Dinner with my people" },
-      { value: "physical activity", label: "I sweat it out" },
-      { value: "creative outlets", label: "I make something — cook, paint, write" },
-    ],
-  },
-  {
-    key: "communication_style",
-    category: "personality",
-    type: "single_choice",
-    prompt: "How do you talk about hard things?",
-    options: [
-      { value: "direct", label: "Head-on — I say the thing" },
-      { value: "gentle/diplomatic", label: "Carefully — I choose soft words" },
-      { value: "needs processing time", label: "Slowly — I think before I speak" },
-      { value: "very expressive", label: "Fully — you'll get the whole picture, feelings included" },
-    ],
+    type: "text",
+    prompt: "What makes you laugh until you can't breathe?",
+    targets: ["playfulness", "curiosity"],
+    skippable: true,
   },
   {
     key: "biggest_pet_peeve",
     category: "personality",
     type: "text",
     prompt: "What's a tiny thing that drives you up the wall?",
+    targets: [],
     skippable: true,
   },
   {
@@ -324,6 +212,7 @@ export const QUESTIONS: QuestionDef[] = [
     category: "personality",
     type: "text",
     prompt: "Your best friend describes you in one sentence. What do they say?",
+    targets: [],
     skippable: true,
   },
 ];
