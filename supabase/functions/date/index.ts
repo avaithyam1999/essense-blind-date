@@ -6,6 +6,8 @@
 //   POST { action: "cancel", id, reason }          (after both accepted)
 //   POST { action: "feedback", id, went: "great"|"fine"|"not_for_me"|"no_show", again: boolean, note? }
 //   POST { action: "report", id, reason, details? } (always blocks the other person)
+//   POST { action: "chat_list" | "chat_send", id, text? }  (24 hours after both
+//        say they'd see each other again; for swapping numbers)
 //
 // Declines need a reason, which feeds what we learn about the person.
 //
@@ -96,6 +98,8 @@ Deno.serve(async (req) => {
       const patch: Record<string, unknown> = { [`${seat}_feedback`]: feedback };
       const otherFeedback = row[`${otherSeat}_feedback`] as { again?: boolean } | null;
       if (otherFeedback) patch.status = "completed";
+      const bothAgain = Boolean(feedback.again && otherFeedback?.again);
+      if (bothAgain) patch.chat_closes_at = new Date(now.getTime() + 24 * 3600 * 1000).toISOString();
       if (row[`${seat}_feedback`]) return json({ error: "already sent" }, 409);
       if (row.status !== "accepted" && row.status !== "completed") return json({ error: "no date to review" }, 409);
       if (now < startsAt) return json({ error: "too early" }, 409);
@@ -108,8 +112,35 @@ Deno.serve(async (req) => {
         const strikes = Number((p as { no_shows?: number } | null)?.no_shows ?? 0) + 1;
         await db.from("profiles").update({ no_shows: strikes, banned: strikes >= 2 }).eq("id", other);
       }
-      // Next: when both say "again", open the 24-hour contact-swap chat.
-      return json({ ok: true, both_again: Boolean(feedback.again && otherFeedback?.again) });
+      return json({ ok: true, both_again: bothAgain });
+    }
+    case "chat_list":
+    case "chat_send": {
+      const open = row.chat_closes_at && now < new Date(row.chat_closes_at);
+      if (body.action === "chat_send") {
+        if (!open) return json({ error: "this chat has closed" }, 409);
+        const text = str(body.text, 1000);
+        if (!text) return json({ error: "empty" }, 400);
+        const { error } = await db.from("date_messages").insert({ proposal_id: id, sender: me, body: text });
+        if (error) return json({ error: "couldn't send" }, 500);
+      }
+      if (!row.chat_closes_at) return json({ error: "no chat" }, 409);
+      const { data: msgs } = await db
+        .from("date_messages")
+        .select("id, sender, body, created_at")
+        .eq("proposal_id", id)
+        .order("created_at")
+        .limit(500);
+      return json({
+        open: Boolean(open),
+        closes_at: row.chat_closes_at,
+        messages: (msgs ?? []).map((m: { id: string; sender: string | null; body: string; created_at: string }) => ({
+          id: m.id,
+          mine: m.sender === me,
+          body: m.body,
+          at: m.created_at,
+        })),
+      });
     }
     case "report": {
       const reason = str(body.reason, 80);
@@ -118,8 +149,8 @@ Deno.serve(async (req) => {
         db.from("reports").insert({ reporter: me, reported: other, proposal_id: id, reason, details: str(body.details, 2000) || null }),
         db.from("blocks").upsert({ blocker: me, blocked: other }),
         row.status === "proposed" || row.status === "accepted"
-          ? update({ status: "cancelled", [`${seat}_reason`]: `reported: ${reason}` })
-          : Promise.resolve(),
+          ? update({ status: "cancelled", chat_closes_at: null, [`${seat}_reason`]: `reported: ${reason}` })
+          : update({ chat_closes_at: null }),
       ]);
       return json({ ok: true });
     }

@@ -21,11 +21,13 @@ export interface ProposalRow {
   a_feedback: unknown;
   b_feedback: unknown;
   venue?: { name: string; area: string; address: string } | null;
+  chat_closes_at?: string | null;
 }
 
 export interface DateView {
   id: string;
-  phase: DatePhase;
+  phase: DatePhase | "chat";
+  chat_closes_at: string | null;
   card: string;
   look: string | null;
   shared: string[];
@@ -44,8 +46,9 @@ export function viewFor(row: ProposalRow, me: string, otherName: string | null, 
   const mine = (a: unknown, b: unknown) => (isA ? a : b);
   const theirs = (a: unknown, b: unknown) => (isA ? b : a);
   const my_response = mine(row.a_response, row.b_response) as string | null;
-  const phase = phaseOf(row.status, new Date(row.starts_at), now, my_response);
-  const confirmed = phase === "confirmed" || phase === "outfits" || phase === "reveal" || phase === "after";
+  const chatOpen = Boolean(row.chat_closes_at && now < new Date(row.chat_closes_at));
+  const phase: DatePhase | "chat" = chatOpen ? "chat" : phaseOf(row.status, new Date(row.starts_at), now, my_response);
+  const confirmed = phase === "confirmed" || phase === "outfits" || phase === "reveal" || phase === "after" || phase === "chat";
   return {
     id: row.id,
     phase,
@@ -56,8 +59,9 @@ export function viewFor(row: ProposalRow, me: string, otherName: string | null, 
     my_response,
     venue: confirmed ? row.venue ?? null : null,
     my_outfit: mine(row.a_outfit, row.b_outfit) as string | null,
-    their_outfit: phase === "outfits" || phase === "reveal" || phase === "after" ? (theirs(row.a_outfit, row.b_outfit) as string | null) : null,
-    their_name: phase === "reveal" || phase === "after" ? otherName : null,
+    their_outfit: phase === "outfits" || phase === "reveal" || phase === "after" || phase === "chat" ? (theirs(row.a_outfit, row.b_outfit) as string | null) : null,
+    their_name: phase === "reveal" || phase === "after" || phase === "chat" ? otherName : null,
+    chat_closes_at: chatOpen ? (row.chat_closes_at as string) : null,
     checked_in: Boolean(mine(row.a_checked_in_at, row.b_checked_in_at)),
     feedback_given: Boolean(mine(row.a_feedback, row.b_feedback)),
   };

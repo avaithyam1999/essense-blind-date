@@ -34,6 +34,7 @@ export function DateCard({ date, onChanged }: { date: DateView; onChanged: () =>
         {(date.phase === "confirmed" || date.phase === "outfits") && <Confirmed date={date} onChanged={onChanged} />}
         {date.phase === "reveal" && <Reveal date={date} onChanged={onChanged} />}
         {date.phase === "after" && <After date={date} onChanged={onChanged} />}
+        {date.phase === "chat" && <ChatInvite date={date} />}
       </View>
     </View>
   );
@@ -365,6 +366,22 @@ function After({ date, onChanged }: { date: DateView; onChanged: () => void }) {
           disabled={!went || (went !== "no_show" && again === null)}
           onPress={send}
         />
+      </View>
+    </FadeIn>
+  );
+}
+
+function ChatInvite({ date }: { date: DateView }) {
+  const hours = date.chat_closes_at ? Math.max(1, Math.round((new Date(date.chat_closes_at).getTime() - Date.now()) / 3600000)) : 24;
+  return (
+    <FadeIn>
+      <Eyebrow tone="gold">It's mutual</Eyebrow>
+      <Title tone="night" style={styles.title}>
+        You and {date.their_name ?? "your date"} both want <Em style={{ color: theme.colors.gold }}>round two.</Em>
+      </Title>
+      <Body tone="nightSoft">A chat is open for the next {hours} hours so you can swap numbers and take it from here.</Body>
+      <View style={styles.actions}>
+        <Button label="Open chat" variant="gold" onPress={() => router.push({ pathname: "/(main)/chat", params: { id: date.id } })} />
       </View>
     </FadeIn>
   );

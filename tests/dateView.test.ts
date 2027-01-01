@@ -51,4 +51,12 @@ describe("what each person can see", () => {
     expect(viewFor(row, "A", "Bea", new Date("2027-01-09T23:44:00Z")).their_name).toBeNull();
     expect(viewFor(row, "A", "Bea", new Date("2027-01-09T23:46:00Z")).their_name).toBe("Bea");
   });
+
+  it("opens the 24-hour chat after both want a second date, then closes it", () => {
+    const row = { ...base, status: "completed", a_response: "accept", b_response: "accept", chat_closes_at: "2027-01-11T04:00:00Z" };
+    const open = viewFor(row, "A", "Bea", new Date("2027-01-10T10:00:00Z"));
+    expect(open.phase).toBe("chat");
+    expect(open.their_name).toBe("Bea");
+    expect(viewFor(row, "A", "Bea", new Date("2027-01-11T05:00:00Z")).phase).toBe("closed");
+  });
 });

@@ -35,9 +35,9 @@ Deno.serve(async (req) => {
       .from("date_proposals")
       .select("*, venue:venues(name, area, address)")
       .or(`user_a.eq.${me},user_b.eq.${me}`)
-      .in("status", ["proposed", "accepted"])
+      .in("status", ["proposed", "accepted", "completed"])
       .order("created_at", { ascending: false })
-      .limit(1),
+      .limit(3),
   ]);
 
   await db.from("profiles").update({ last_active_at: new Date().toISOString() }).eq("id", me);
@@ -54,7 +54,11 @@ Deno.serve(async (req) => {
   }
 
   let date = null;
-  const row = proposals.data?.[0] as ProposalRow | undefined;
+  // The current date, or a finished one whose 24-hour chat is still open.
+  const nowIso = new Date().toISOString();
+  const row = ((proposals.data ?? []) as ProposalRow[]).find(
+    (p) => p.status === "proposed" || p.status === "accepted" || (p.chat_closes_at != null && p.chat_closes_at > nowIso)
+  );
   if (row) {
     const otherId = row.user_a === me ? row.user_b : row.user_a;
     const { data: other } = await db.from("profiles").select("name").eq("id", otherId).maybeSingle();

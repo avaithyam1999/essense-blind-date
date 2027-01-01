@@ -30,6 +30,7 @@ export default function MainLayout() {
       {/* Pushed from Today, not tabs. */}
       <Tabs.Screen name="daily" options={{ href: null, tabBarStyle: { display: "none" } }} />
       <Tabs.Screen name="safety" options={{ href: null }} />
+      <Tabs.Screen name="chat" options={{ href: null, tabBarStyle: { display: "none" } }} />
     </Tabs>
   );
 }

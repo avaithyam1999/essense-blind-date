@@ -65,6 +65,21 @@ create table if not exists date_proposals (
   check (user_a <> user_b)
 );
 
+-- After a date both people want to repeat, a chat opens for 24 hours so they
+-- can swap numbers. Added separately so re-running this file upgrades older
+-- copies of the table.
+alter table date_proposals add column if not exists chat_closes_at timestamptz;
+
+create table if not exists date_messages (
+  id uuid primary key default gen_random_uuid(),
+  proposal_id uuid not null references date_proposals (id) on delete cascade,
+  sender uuid references profiles (id) on delete set null,
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists date_messages_proposal_idx on date_messages (proposal_id, created_at);
+
 create index if not exists date_proposals_a_idx on date_proposals (user_a, created_at desc);
 create index if not exists date_proposals_b_idx on date_proposals (user_b, created_at desc);
 
@@ -94,5 +109,6 @@ alter table venues enable row level security;
 alter table date_proposals enable row level security;
 alter table blocks enable row level security;
 alter table reports enable row level security;
+alter table date_messages enable row level security;
 -- No client policies on purpose: only edge functions (service role) read
 -- and write these tables.

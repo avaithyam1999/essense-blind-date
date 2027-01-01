@@ -26,7 +26,7 @@ export const PRIVACY: LegalSection[] = [
       "Basics: first name, date of birth (to confirm you're 21 or older and show your age), gender, who you'd like to meet, the age range you'd date, and the Atlanta area you're in. We do not collect your precise location.",
       "Your answers: everything you tell us during sign-up and in the daily questions, including typed and dictated answers. Dictation uses your phone's keyboard, so we never receive audio.",
       "A light description of your look: hair and eye color, and optionally height, build, style and what people notice first. We never ask about race or ethnicity.",
-      "Dates: the dates we suggest, your responses and reasons, outfit notes you choose to share, check-ins, feedback after a date, and any reports you make or that are made about you.",
+      "Dates: the dates we suggest, your responses and reasons, outfit notes you choose to share, check-ins, feedback after a date, messages in the 24-hour chat that opens when you both want a second date, and any reports you make or that are made about you.",
       "Basic technical data our hosting providers log to keep the service running and secure, such as IP address and device type.",
     ],
   },
@@ -41,7 +41,7 @@ export const PRIVACY: LegalSection[] = [
   {
     heading: "What other people see",
     body: [
-      "Before a date is confirmed, the other person sees only a short description written from your answers, your age, interests you share, and the suggested time. After you both accept, they also see a light description of your look and the place. Your outfit note is shared about 2 hours before, and your first name about 15 minutes before. Nobody ever sees your answers, your email or your exact birthday.",
+      "Before a date is confirmed, the other person sees only a short description written from your answers, your age, interests you share, and the suggested time. After you both accept, they also see a light description of your look and the place. Your outfit note is shared about 2 hours before, and your first name about 15 minutes before. If you both want a second date, a chat opens between you for 24 hours. Nobody ever sees your answers, your email or your exact birthday.",
     ],
   },
   {

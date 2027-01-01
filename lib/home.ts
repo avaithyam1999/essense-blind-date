@@ -1,7 +1,7 @@
 // Client side of the home, date and delete-account edge functions.
 import { supabase } from "./supabase";
 
-export type DatePhase = "proposed" | "waiting" | "confirmed" | "outfits" | "reveal" | "after" | "closed";
+export type DatePhase = "proposed" | "waiting" | "confirmed" | "outfits" | "reveal" | "after" | "chat" | "closed";
 
 export interface DateView {
   id: string;
@@ -17,6 +17,7 @@ export interface DateView {
   their_name: string | null;
   checked_in: boolean;
   feedback_given: boolean;
+  chat_closes_at: string | null;
 }
 
 export interface HomeData {
@@ -60,6 +61,19 @@ export const cancelDate = (id: string, reason: string) => call<{ ok: true }>("da
 export const sendFeedback = (id: string, went: string, again: boolean, note?: string) =>
   call<{ ok: true; both_again: boolean }>("date", { action: "feedback", id, went, again, note });
 export const reportDate = (id: string, reason: string, details?: string) => call<{ ok: true }>("date", { action: "report", id, reason, details });
+export interface ChatMessage {
+  id: string;
+  mine: boolean;
+  body: string;
+  at: string;
+}
+export interface ChatData {
+  open: boolean;
+  closes_at: string;
+  messages: ChatMessage[];
+}
+export const chatList = (id: string) => call<ChatData>("date", { action: "chat_list", id });
+export const chatSend = (id: string, text: string) => call<ChatData>("date", { action: "chat_send", id, text });
 export const deleteAccount = () => call<{ ok: true }>("delete-account", { confirm: "DELETE" });
 
 // "Saturday, Jan 9 · 7:30 PM", in the phone's own time zone.
