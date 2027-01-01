@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { theme } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 import { notify } from "@/lib/notify";
+import { askPermission } from "@/lib/pushNotes";
 import {
   cancelDate,
   checkIn,
@@ -78,6 +79,9 @@ function Proposed({ date, onChanged }: { date: DateView; onChanged: () => void }
     setBusy(false);
     if (!r.ok) return notify("Couldn't send that", r.message);
     haptic.success();
+    // The best moment to ask: they just said yes and will want to know when
+    // it's confirmed, what to wear, and who they're meeting.
+    await askPermission().catch(() => false);
     onChanged();
   }
 

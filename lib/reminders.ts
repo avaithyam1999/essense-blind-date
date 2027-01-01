@@ -1,11 +1,12 @@
-// A gentle daily nudge when new questions are ready. Local notifications
-// only: scheduled on the phone, no server, no push token.
+// A gentle daily nudge when new questions are ready, scheduled on the phone.
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
+import { askPermission } from "./pushNotes";
 
 const KEY = "essense:reminder";
 const ASKED = "essense:reminder-asked";
+const ID = "daily-questions";
 export const REMINDER_HOUR = 19;
 
 export const remindersSupported = Platform.OS !== "web";
@@ -32,18 +33,11 @@ export async function markAsked(): Promise<void> {
 export async function enableReminder(): Promise<boolean> {
   if (!remindersSupported) return false;
   await markAsked();
-  const current = await Notifications.getPermissionsAsync();
-  let granted = current.granted;
-  if (!granted && current.canAskAgain) granted = (await Notifications.requestPermissionsAsync()).granted;
-  if (!granted) return false;
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("daily", {
-      name: "Daily questions",
-      importance: Notifications.AndroidImportance.DEFAULT,
-    });
-  }
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  if (!(await askPermission())) return false;
+  // Only replace our own reminder, never the date notes.
+  await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
   await Notifications.scheduleNotificationAsync({
+    identifier: ID,
     content: { title: "Essense", body: LINES[new Date().getDate() % LINES.length] },
     trigger: { hour: REMINDER_HOUR, minute: 0, repeats: true, channelId: "daily" },
   });
@@ -52,6 +46,6 @@ export async function enableReminder(): Promise<boolean> {
 }
 
 export async function disableReminder(): Promise<void> {
-  if (remindersSupported) await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+  if (remindersSupported) await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
   await AsyncStorage.setItem(KEY, "off").catch(() => {});
 }

@@ -13,6 +13,25 @@ alter table profiles add column if not exists paused boolean not null default fa
 alter table profiles add column if not exists banned boolean not null default false;
 alter table profiles add column if not exists last_active_at timestamptz;
 alter table profiles add column if not exists no_shows int not null default 0;
+-- Expo push token for this person's phone (set by the app once they allow
+-- notifications). Only edge functions send pushes.
+alter table profiles add column if not exists push_token text;
+
+-- People can update their own profile row from the app (name, answers,
+-- pause, push token). They must never be able to lift their own ban or clear
+-- their no-show strikes, so those two only change through edge functions.
+create or replace function protect_profile_moderation() returns trigger
+language plpgsql as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    new.banned := old.banned;
+    new.no_shows := old.no_shows;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_protect_moderation on profiles;
+create trigger profiles_protect_moderation before update on profiles
+  for each row execute function protect_profile_moderation();
 
 -- ---------------------------------------------------------------------------
 -- Venues: a curated list of public places dates can happen. Add your own

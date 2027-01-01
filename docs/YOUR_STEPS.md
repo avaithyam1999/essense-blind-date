@@ -67,13 +67,22 @@ export PATH=/opt/homebrew/bin:$PATH; cd ~/essense-blind-date && npx -y eas-cli l
 ```
 export PATH=/opt/homebrew/bin:$PATH; cd ~/essense-blind-date && npx -y eas-cli build --platform ios --profile production --auto-submit
 ```
-It asks you to sign in to your Apple account and lets Expo handle certificates (answer **yes**). About 20 minutes later the build shows up in App Store Connect → TestFlight. Install it on your phone with the TestFlight app.
+It asks you to sign in to your Apple account and lets Expo handle certificates (answer **yes**). When it asks about a **push notifications key**, answer **yes** too, so the app can tell people about new dates. About 20 minutes later the build shows up in App Store Connect → TestFlight. Install it on your phone with the TestFlight app.
 
 ### 9. Android build and closed test
 ```
 export PATH=/opt/homebrew/bin:$PATH; cd ~/essense-blind-date && npx -y eas-cli build --platform android --profile production
 ```
 When it finishes, download the `.aab` file from the link it prints. In Play Console: **Create app** → then **Testing → Closed testing → Create track**, upload the file, add your 12 testers' emails, and start the 14 days.
+
+### 9b. Android notifications (Firebase, free, about 10 minutes)
+Without this, Android phones still get the outfit and reveal reminders, but not "we found someone" or "it's a date".
+1. Go to console.firebase.google.com, click **Create a project**, name it `Essense`, and turn Google Analytics off.
+2. Click the Android icon to add an app. Package name: `com.essensedating.app`. Click **Register app**, then **Download google-services.json**.
+3. Put that file in your `essense-blind-date` folder (next to `app.json`). The build picks it up by itself.
+4. Back in Firebase: gear icon → **Project settings** → **Service accounts** → **Generate new private key**. Keep that file private.
+5. On expo.dev, open the **essense** project → **Credentials** → **Android** → `com.essensedating.app` → **FCM V1 service account key** → **Add**, and upload the private key file.
+6. Build Android again (step 9).
 
 ### 10. Store listings and review
 Everything to paste is in `docs/STORE_LISTING.md`: name, description, keywords, privacy answers, age rating, and notes for the reviewer. Before submitting, set up the demo account with `supabase/review-demo.sql` so reviewers can see a date card.

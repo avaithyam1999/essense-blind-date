@@ -15,6 +15,7 @@
 
 import { corsHeaders, json } from "../_shared/http.ts";
 import { callerId, serviceClient } from "../_shared/auth.ts";
+import { PUSH, sendPushes } from "../_shared/push.ts";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -57,6 +58,7 @@ Deno.serve(async (req) => {
         patch.venue_id = row.venue_id ?? (await pickVenue(db, row.shared ?? [], row.slot));
       }
       await update(patch);
+      if (patch.status === "accepted") await notifyBoth(db, [me, other], PUSH.confirmed);
       // Declines teach us something: keep the reason as an answer for the
       // next end-of-day read.
       if (!accept) {
@@ -104,6 +106,7 @@ Deno.serve(async (req) => {
       if (row.status !== "accepted" && row.status !== "completed") return json({ error: "no date to review" }, 409);
       if (now < startsAt) return json({ error: "too early" }, 409);
       await update(patch);
+      if (bothAgain) await notifyBoth(db, [me, other], PUSH.mutual);
       // No-shows: the first is forgiven, the second closes the account
       // (community guidelines). Only counted when the other person never
       // checked in either, so one person's word alone can't ban someone.
@@ -158,6 +161,11 @@ Deno.serve(async (req) => {
       return json({ error: "unknown action" }, 400);
   }
 });
+
+async function notifyBoth(db: ReturnType<typeof serviceClient>, ids: string[], msg: { title: string; body: string }) {
+  const { data } = await db.from("profiles").select("push_token").in("id", ids);
+  await sendPushes(((data ?? []) as { push_token: string | null }[]).map((p) => ({ to: p.push_token, ...msg, data: { screen: "home" } })));
+}
 
 // A public place that suits what the two have in common and the time slot.
 async function pickVenue(db: ReturnType<typeof serviceClient>, shared: string[], slot: string): Promise<string | null> {

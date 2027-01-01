@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import {
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from "@expo-google-fonts/inter";
 import { AuthProvider } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
+import { onNotificationTap } from "@/lib/pushNotes";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -27,6 +28,9 @@ export default function RootLayout() {
     Inter_600SemiBold,
     Inter_700Bold,
   });
+
+  // A tapped notification always opens Today, where the date card lives.
+  useEffect(() => onNotificationTap(() => router.navigate("/")), []);
 
   useEffect(() => {
     if (loaded || failed) SplashScreen.hideAsync().catch(() => {});

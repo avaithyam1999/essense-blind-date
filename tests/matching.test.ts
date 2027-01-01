@@ -104,3 +104,14 @@ describe("cards", () => {
     expect(lookLine({})).toBeNull();
   });
 });
+
+import { validToken } from "../supabase/functions/_shared/push";
+describe("push tokens", () => {
+  it("only sends to real Expo tokens", () => {
+    expect(validToken("ExponentPushToken[abc123]")).toBe(true);
+    expect(validToken("ExpoPushToken[abc123]")).toBe(true);
+    expect(validToken("")).toBe(false);
+    expect(validToken(null)).toBe(false);
+    expect(validToken("https://evil.example")).toBe(false);
+  });
+});

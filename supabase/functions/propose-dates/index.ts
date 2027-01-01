@@ -20,6 +20,7 @@ import { SERVICE_ROLE_KEY, serviceClient } from "../_shared/auth.ts";
 import { callJson } from "../_shared/anthropic.ts";
 import { buildTraitStates, checkEligibility, relationshipTypeOf, type Evidence } from "../_shared/userModel.ts";
 import { fallbackCard, lookLine, nextStart, pickPairs, type Candidate } from "../_shared/matching.ts";
+import { PUSH, sendPushes } from "../_shared/push.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 
@@ -43,7 +44,7 @@ Deno.serve(async (req) => {
 
   const { data: profiles } = await db
     .from("profiles")
-    .select("id, name, age, gender, seeking, age_min_pref, age_max_pref, questionnaire, physical_description, paused, banned")
+    .select("id, name, age, gender, seeking, age_min_pref, age_max_pref, questionnaire, physical_description, paused, banned, push_token")
     .eq("onboarding_complete", true)
     .eq("paused", false)
     .eq("banned", false);
@@ -146,7 +147,13 @@ Deno.serve(async (req) => {
       starts_at: when.start.toISOString(),
       slot: when.slot,
     });
-    if (!error) proposed++;
+    if (!error) {
+      proposed++;
+      await sendPushes([
+        { to: a.push_token as string | null, ...PUSH.newDate, data: { screen: "home" } },
+        { to: b.push_token as string | null, ...PUSH.newDate, data: { screen: "home" } },
+      ]);
+    }
   }
   return json({ eligible: candidates.length, proposed });
 });

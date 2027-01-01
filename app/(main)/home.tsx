@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
 import { theme } from "@/lib/theme";
 import { fetchHome, greeting, type HomeData } from "@/lib/home";
+import { registerPushToken, syncDateNotes } from "@/lib/pushNotes";
 import { enableReminder, markAsked, reminderEnabled, remindersSupported, wasAsked } from "@/lib/reminders";
 import { DateCard } from "@/components/DateCard";
 import { Body, Button, Card, Em, Eyebrow, FadeIn, Heading, Segments, Small, Title } from "@/components/ui";
@@ -24,6 +25,7 @@ export default function Home() {
     const r = await fetchHome();
     if (r.ok) {
       setData(r.data);
+      void syncDateNotes(r.data.date);
       setOffline(false);
     } else if (r.reason === "unauthenticated") {
       await supabase.auth.signOut({ scope: "local" }).catch(() => {});
@@ -34,6 +36,7 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      void registerPushToken();
       if (remindersSupported)
         Promise.all([wasAsked(), reminderEnabled()]).then(([asked, on]) => setAskReminder(!asked && !on));
     }, [load])
