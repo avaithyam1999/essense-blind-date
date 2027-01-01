@@ -13,6 +13,7 @@ export default function Index() {
   const [checkingProfile, setCheckingProfile] = useState(true);
   const [profileExists, setProfileExists] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
+  const [interviewDone, setInterviewDone] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -23,13 +24,15 @@ export default function Index() {
     let cancelled = false;
     supabase
       .from("profiles")
-      .select("onboarding_complete")
+      .select("onboarding_complete, questionnaire")
       .eq("id", session.user.id)
       .maybeSingle()
       .then(({ data }) => {
         if (cancelled) return;
         setProfileExists(Boolean(data));
-        setOnboardingComplete(Boolean((data as { onboarding_complete?: boolean } | null)?.onboarding_complete));
+        const row = data as { onboarding_complete?: boolean; questionnaire?: { format?: string; open_answers?: unknown[] } } | null;
+        setOnboardingComplete(Boolean(row?.onboarding_complete));
+        setInterviewDone(Boolean(row?.questionnaire?.format || row?.questionnaire?.open_answers?.length));
         setCheckingProfile(false);
       });
     return () => {
@@ -39,15 +42,15 @@ export default function Index() {
 
   if (loading || checkingProfile) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.bg, gap: 16 }}>
-        <Text style={{ fontSize: 34, color: theme.colors.accent, fontWeight: "700", letterSpacing: -1 }}>{BRAND.name}</Text>
-        <ActivityIndicator color={theme.colors.accent} />
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.nightDeep, gap: 18 }}>
+        <Text style={{ fontSize: 40, color: theme.colors.onNight, fontFamily: theme.fonts.display, letterSpacing: -1 }}>{BRAND.name}</Text>
+        <ActivityIndicator color={theme.colors.gold} />
       </View>
     );
   }
 
   if (!session) return <Redirect href="/(auth)/welcome" />;
   if (!profileExists) return <Redirect href="/(onboarding)/basic-info" />;
-  if (!onboardingComplete) return <Redirect href="/(onboarding)/questionnaire" />;
-  return <Redirect href="/(main)/swipe" />;
+  if (!onboardingComplete) return <Redirect href={interviewDone ? "/(onboarding)/physical-description" : "/(onboarding)/questionnaire"} />;
+  return <Redirect href="/(main)/home" />;
 }

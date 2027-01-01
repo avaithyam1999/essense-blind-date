@@ -1,20 +1,10 @@
-import { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { scaleLabel } from "@/lib/scaleLabel";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { theme } from "@/lib/theme";
-import { BRAND } from "@/lib/brand";
+import { haptic } from "@/lib/haptics";
 import {
   answerQuestion,
   fetchTodaysSet,
@@ -24,6 +14,7 @@ import {
   type DailyQuestion,
   type DailySet,
 } from "@/lib/dailySet";
+import { Body, Button, Choice, Display, Duel, Eyebrow, FadeIn, Field, Rich, Screen, Segments, Small, Title } from "@/components/ui";
 
 type Stage = "loading" | "error" | "asking" | "saving" | "reply" | "finished";
 
@@ -36,7 +27,13 @@ async function goToSignIn() {
   router.replace("/(auth)/sign-in");
 }
 
-// Today's 10 questions, one at a time. Open questions can be typed or
+function kickerFor(q: DailyQuestion): string {
+  if (q.format === "tap") return q.options && q.options.length === 2 ? "This or that" : "Quick pick";
+  if (q.format === "slider") return "Vibe check";
+  return q.suggest_voice ? "Tell me a story" : "In your words";
+}
+
+// Today's 10 questions, one per screen. Open questions can be typed or
 // spoken with the keyboard's own dictation (on iPhone it runs on the device,
 // so no audio ever reaches us).
 export default function Daily() {
@@ -47,7 +44,13 @@ export default function Daily() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [reply, setReply] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [picked, setPicked] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +64,9 @@ export default function Daily() {
         return setStage("error");
       }
       if (result.status === "error") {
-        setLoadError(result.message);
+        // The server's wording is for us, not for people. Log it, show ours.
+        console.warn("daily-set:", result.message);
+        setLoadError("Today's questions didn't come through.");
         return setStage("error");
       }
       setSet(result.set);
@@ -85,242 +90,269 @@ export default function Daily() {
     if (!result.ok) {
       if (result.reason === "unauthenticated") return void goToSignIn();
       if (result.reason !== "already_answered") {
+        setPicked(null);
         setErrorText(result.message);
         return setStage("asking");
       }
     }
+    if (!("skipped" in payload)) haptic.success();
     markQueueStale();
     const next: DailySet = { ...set, answered: [...set.answered, payload.index] };
     setSet(next);
     setDraft("");
     if (result.ok && result.progress) setProgress(result.progress);
-    setReply(result.ok ? result.reply : null);
+    const line = result.ok && !("skipped" in payload) ? result.reply : null;
+    setReply(line);
     setStage("reply");
+    timer.current = setTimeout(() => advance(next), line ? 1500 : 250);
   }
 
-  function advance() {
-    if (!set) return;
+  function advance(from: DailySet | null = set) {
+    if (timer.current) clearTimeout(timer.current);
+    if (!from) return;
     setReply(null);
-    setStage(remaining(set).length ? "asking" : "finished");
+    setPicked(null);
+    setStage(remaining(from).length ? "asking" : "finished");
   }
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace("/(main)/home"));
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <Screen mood="night" keyboard scroll contentStyle={styles.content}>
       <View style={styles.head}>
-        <Text style={styles.wordmark}>{BRAND.name}</Text>
-        <Text style={styles.eyebrow}>
-          {stage === "asking" || stage === "saving" || stage === "reply"
-            ? `question ${Math.min(doneCount + (stage === "reply" ? 0 : 1), total)} of ${total}`
-            : "today's questions"}
-        </Text>
+        <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+          <Small tone="nightSoft" style={styles.close}>
+            ✕
+          </Small>
+        </Pressable>
+        <Eyebrow tone="gold">
+          {stage === "loading" || stage === "error"
+            ? "Today's questions"
+            : stage === "finished"
+              ? "Done for today"
+              : `Question ${Math.min(doneCount + (stage === "reply" ? 0 : 1), total)} of ${total}`}
+        </Eyebrow>
+        <View style={{ width: 20 }} />
       </View>
-      <View style={styles.bar}>
-        <View style={[styles.barFill, { width: `${(doneCount / total) * 100}%` }]} />
-      </View>
+      <Segments total={total} done={doneCount} night />
 
       {stage === "loading" && (
-        <View style={styles.centered}>
-          <ActivityIndicator color={theme.colors.accent} />
-          <Text style={styles.muted}>Picking today's questions for you...</Text>
+        <View style={styles.center}>
+          <ActivityIndicator color={theme.colors.gold} />
+          <Body tone="nightSoft" center>
+            Writing today's questions, just for you…
+          </Body>
         </View>
       )}
 
       {stage === "error" && (
-        <View style={styles.centered}>
-          <Text style={styles.mm}>{loadError ?? "Something went sideways."} Let&rsquo;s try that again.</Text>
-          <Pressable style={styles.cta} onPress={() => setReloadKey((k) => k + 1)}>
-            <Text style={styles.ctaText}>Try again</Text>
-          </Pressable>
-          <Pressable onPress={() => router.back()}>
-            <Text style={styles.muted}>Back</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {stage === "finished" && (
-        <View style={styles.centered}>
-          <Text style={styles.mm}>That&rsquo;s all ten for today. Thank you.</Text>
-          {progress ? (
-            <View style={styles.stat}>
-              <Text style={styles.statText}>{progress}</Text>
-            </View>
-          ) : null}
-          <Text style={styles.muted}>New questions tomorrow.</Text>
-          <Pressable style={styles.cta} onPress={() => router.back()}>
-            <Text style={styles.ctaText}>Done</Text>
-          </Pressable>
+        <View style={styles.center}>
+          <Title tone="night" center>
+            Hm.
+          </Title>
+          <Body tone="nightSoft" center>
+            {loadError ?? "Something went sideways."} Give it another go in a moment.
+          </Body>
+          <Button label="Try again" variant="gold" onPress={() => setReloadKey((k) => k + 1)} style={styles.wide} />
+          <Button label="Back" variant="ghostNight" onPress={close} style={styles.wide} />
         </View>
       )}
 
       {stage === "reply" && (
-        <View style={styles.centered}>
-          {reply ? <Text style={styles.mm}>{reply}</Text> : null}
-          <Pressable style={styles.cta} onPress={advance}>
-            <Text style={styles.ctaText}>{set && remaining(set).length ? "Next question" : "Finish"}</Text>
-          </Pressable>
-        </View>
+        <Pressable style={styles.center} onPress={() => advance()} accessibilityRole="button" accessibilityLabel="Next question">
+          {reply ? (
+            <FadeIn>
+              <Display tone="night" center style={styles.reply}>
+                {reply}
+              </Display>
+            </FadeIn>
+          ) : null}
+        </Pressable>
       )}
+
+      {stage === "finished" && <Finished progress={progress} onDone={close} />}
 
       {(stage === "asking" || stage === "saving") && current && (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView contentContainerStyle={styles.chat} keyboardShouldPersistTaps="handled">
-            <Text style={styles.mm}>{current.text}</Text>
+        <View style={styles.stage} key={current.index}>
+          <FadeIn>
+            <Small tone="nightMuted" style={styles.kicker}>
+              {kickerFor(current)}
+            </Small>
+          </FadeIn>
+          <FadeIn delay={60}>
+            <Rich text={current.text} base={styles.prompt} em={{ color: theme.colors.gold }} />
+          </FadeIn>
 
-            {current.format === "tap" && (
-              <View style={styles.chips}>
-                {(current.options ?? []).map((label, i) => (
-                  <Pressable
-                    key={label}
-                    style={styles.chip}
-                    disabled={stage === "saving"}
-                    onPress={() => submit({ index: current.index, value: i })}
-                  >
-                    <Text style={styles.chipText}>{label}</Text>
-                  </Pressable>
-                ))}
+          {current.format === "tap" && current.options?.length === 2 && (
+            <Duel
+              a={{ label: current.options[0] }}
+              b={{ label: current.options[1] }}
+              chosen={picked === null ? null : current.options[picked]}
+              disabled={stage === "saving"}
+              onPick={(label) => {
+                const i = current.options!.indexOf(label);
+                setPicked(i);
+                void submit({ index: current.index, value: i });
+              }}
+            />
+          )}
+
+          {current.format === "tap" && (current.options?.length ?? 0) !== 2 && (
+            <View style={styles.options}>
+              {(current.options ?? []).map((label, i) => (
+                <FadeIn key={label} delay={120 + i * 70}>
+                  <Choice
+                    night
+                    label={label}
+                    selected={picked === i}
+                    onPress={() => {
+                      if (stage === "saving") return;
+                      setPicked(i);
+                      void submit({ index: current.index, value: i });
+                    }}
+                  />
+                </FadeIn>
+              ))}
+            </View>
+          )}
+
+          {current.format === "slider" && current.slider_labels && (
+            <FadeIn delay={120} style={styles.scale}>
+              <View style={styles.poles}>
+                <Small tone="nightSoft" style={styles.pole}>
+                  {current.slider_labels[0]}
+                </Small>
+                <Small tone="nightSoft" style={[styles.pole, { textAlign: "right" }]}>
+                  {current.slider_labels[1]}
+                </Small>
               </View>
-            )}
-
-            {current.format === "slider" && current.slider_labels && (
-              <View style={styles.scaleBlock}>
-                <View style={styles.scaleLabels}>
-                  <Text style={[styles.scaleLabelText, { textAlign: "left" }]}>{current.slider_labels[0]}</Text>
-                  <Text style={[styles.scaleLabelText, { textAlign: "right" }]}>{current.slider_labels[1]}</Text>
-                </View>
-                <View style={styles.scaleRow}>
-                  {[1, 2, 3, 4, 5].map((n) => (
+              <View style={styles.stops}>
+                <View style={styles.stopLine} />
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const size = 26 + Math.abs(n - 3) * 8;
+                  const on = picked === n;
+                  return (
                     <Pressable
                       key={n}
-                      style={styles.scaleDot}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={scaleLabel(n, current.slider_labels?.[0] ?? "", current.slider_labels?.[1] ?? "")}
+                      accessibilityState={{ selected: on }}
                       disabled={stage === "saving"}
-                      onPress={() => submit({ index: current.index, value: n })}
-                    >
-                      <Text style={styles.scaleDotText}>{n}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+                      onPress={() => {
+                        haptic.tap();
+                        setPicked(n);
+                        void submit({ index: current.index, value: n });
+                      }}
+                      style={[styles.stop, { width: size, height: size, borderRadius: size / 2 }, on && styles.stopOn]}
+                    />
+                  );
+                })}
               </View>
-            )}
+            </FadeIn>
+          )}
 
-            {current.format === "open" && (
-              <View style={{ gap: 10 }}>
-                <TextInput
-                  style={styles.input}
-                  multiline
-                  placeholder="Type your answer..."
-                  placeholderTextColor={theme.colors.textMuted}
-                  value={draft}
-                  onChangeText={setDraft}
-                  editable={stage !== "saving"}
-                />
-                {current.suggest_voice && (
-                  <Text style={styles.muted}>Rather say it out loud? Tap the microphone on your keyboard.</Text>
-                )}
-                <Pressable
-                  style={[styles.cta, !draft.trim() && styles.ctaDisabled]}
-                  disabled={!draft.trim() || stage === "saving"}
-                  onPress={() => submit({ index: current.index, text: draft.trim() })}
-                >
-                  <Text style={styles.ctaText}>{stage === "saving" ? "Saving..." : "Send"}</Text>
-                </Pressable>
-              </View>
-            )}
+          {current.format === "open" && (
+            <FadeIn delay={120} style={styles.write}>
+              <Field
+                night
+                multiline
+                placeholder="Your words…"
+                value={draft}
+                onChangeText={setDraft}
+                editable={stage !== "saving"}
+                style={styles.textArea}
+                autoFocus={Platform.OS !== "web"}
+              />
+              <Small tone="nightMuted">
+                {current.suggest_voice ? "This one's good out loud. Tap the mic on your keyboard." : "A sentence or two is plenty."}
+              </Small>
+            </FadeIn>
+          )}
 
-            {errorText && <Text style={styles.error}>{errorText}</Text>}
+          {errorText ? (
+            <Small style={styles.error} accessibilityLiveRegion="polite">
+              {errorText}
+            </Small>
+          ) : null}
 
-            <Pressable
-              disabled={stage === "saving"}
-              onPress={() => submit({ index: current.index, skipped: true })}
-              style={styles.skip}
-            >
-              <Text style={styles.muted}>Skip this one</Text>
-            </Pressable>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          <View style={styles.bottom}>
+            <Button label="Skip" variant="ghostNight" small disabled={stage === "saving"} onPress={() => submit({ index: current.index, skipped: true })} />
+            {current.format === "open" ? (
+              <Button
+                label="Next"
+                variant="gold"
+                disabled={!draft.trim()}
+                loading={stage === "saving"}
+                onPress={() => submit({ index: current.index, text: draft.trim() })}
+                style={styles.next}
+              />
+            ) : null}
+          </View>
+        </View>
       )}
-    </SafeAreaView>
+    </Screen>
+  );
+}
+
+function Finished({ progress, onDone }: { progress: string; onDone: () => void }) {
+  useEffect(() => {
+    haptic.success();
+  }, []);
+  return (
+    <View style={styles.center}>
+      <FadeIn>
+        <Display tone="gold" center style={styles.big}>
+          ✦
+        </Display>
+      </FadeIn>
+      <FadeIn delay={150}>
+        <Title tone="night" center>
+          That's all ten.
+        </Title>
+      </FadeIn>
+      {progress ? (
+        <FadeIn delay={300}>
+          <Body tone="nightSoft" center style={styles.progress}>
+            {progress}
+          </Body>
+        </FadeIn>
+      ) : null}
+      <FadeIn delay={450}>
+        <Small tone="nightMuted" center>
+          New questions tomorrow. See you then.
+        </Small>
+      </FadeIn>
+      <FadeIn delay={600} style={styles.wide}>
+        <Button label="Back to today" variant="gold" onPress={onDone} />
+      </FadeIn>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg },
-  head: {
-    paddingHorizontal: 22,
-    paddingTop: 12,
-    paddingBottom: 10,
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-  },
-  wordmark: { fontFamily: theme.fonts.serif, fontSize: 17, color: theme.colors.textPrimary },
-  eyebrow: {
-    fontFamily: theme.fonts.mono,
-    fontSize: 10.5,
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    color: theme.colors.textMuted,
-  },
-  bar: { height: 3, marginHorizontal: 22, backgroundColor: theme.colors.border, borderRadius: 2, overflow: "hidden" },
-  barFill: { height: 3, backgroundColor: theme.colors.accent },
-  centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 30, gap: 20 },
-  muted: { fontSize: 13, color: theme.colors.textMuted },
-  chat: { padding: 22, gap: 18 },
-  mm: { fontFamily: theme.fonts.serif, fontSize: 20, lineHeight: 29, color: theme.colors.textPrimary },
-  chips: { gap: 8, alignItems: "flex-end", marginTop: 6 },
-  chip: {
-    backgroundColor: theme.colors.cardBg,
-    borderWidth: 1.5,
-    borderColor: theme.colors.accent,
-    borderRadius: 18,
-    borderBottomRightRadius: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    maxWidth: "86%",
-  },
-  chipText: { color: theme.colors.accent, fontSize: 14, lineHeight: 19 },
-  scaleBlock: { marginTop: 10 },
-  scaleLabels: { flexDirection: "row", justifyContent: "space-between", gap: 24, marginBottom: 12 },
-  scaleLabelText: { fontSize: 12, color: theme.colors.textMuted, flexShrink: 1 },
-  scaleRow: { flexDirection: "row", justifyContent: "space-between" },
-  scaleDot: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.cardBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scaleDotText: { fontSize: 16, color: theme.colors.textPrimary },
-  input: {
-    minHeight: 120,
-    backgroundColor: theme.colors.cardBg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.control,
-    padding: 14,
-    fontSize: 15,
-    lineHeight: 21,
-    color: theme.colors.textPrimary,
-    textAlignVertical: "top",
-  },
-  stat: {
-    backgroundColor: theme.colors.accentTint,
-    borderRadius: theme.radius.pill,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-  },
-  statText: { fontFamily: theme.fonts.mono, fontSize: 12, color: theme.colors.accent, textAlign: "center" },
-  error: { color: theme.colors.danger, fontSize: 13 },
-  skip: { alignSelf: "center", paddingVertical: 8 },
-  cta: {
-    alignSelf: "flex-end",
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radius.pill,
-    paddingVertical: 13,
-    paddingHorizontal: 26,
-  },
-  ctaDisabled: { opacity: 0.4 },
-  ctaText: { color: theme.colors.bg, fontSize: 14.5, fontWeight: "600" },
+  content: { paddingTop: 4, paddingBottom: 20 },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  close: { fontSize: 18, lineHeight: 22 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingVertical: 40 },
+  wide: { alignSelf: "stretch" },
+  reply: { fontFamily: theme.fonts.displayItalic, fontSize: 28, lineHeight: 36, paddingHorizontal: 8, color: theme.colors.gold },
+  stage: { flex: 1, paddingTop: 32 },
+  kicker: { fontFamily: theme.fonts.bodySemi, letterSpacing: 1.4, textTransform: "uppercase", fontSize: 11, marginBottom: 12 },
+  prompt: { fontFamily: theme.fonts.displayMedium, fontSize: 28, lineHeight: 36, color: theme.colors.onNight, letterSpacing: -0.3 },
+  options: { marginTop: 28, gap: 10 },
+  scale: { marginTop: 48 },
+  poles: { flexDirection: "row", justifyContent: "space-between", gap: 16, marginBottom: 20 },
+  pole: { flex: 1 },
+  stops: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 50 },
+  stopLine: { position: "absolute", left: 20, right: 20, height: 2, backgroundColor: theme.colors.nightLine },
+  stop: { backgroundColor: theme.colors.night, borderWidth: 2, borderColor: theme.colors.onNightMuted },
+  stopOn: { backgroundColor: theme.colors.gold, borderColor: theme.colors.gold },
+  write: { marginTop: 24, gap: 10 },
+  textArea: { minHeight: 150, textAlignVertical: "top", fontSize: 17, lineHeight: 25 },
+  error: { color: "#F2B8B0", marginTop: 14 },
+  bottom: { marginTop: "auto", paddingTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  next: { flex: 1, maxWidth: 220 },
+  big: { fontSize: 56, lineHeight: 64 },
+  progress: { maxWidth: 320 },
 });

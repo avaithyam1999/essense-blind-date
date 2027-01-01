@@ -1,32 +1,67 @@
 {
   "expo": {
     "name": "Essense",
-    "slug": "blind-date-app",
+    "slug": "essense",
     "scheme": "essense",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
+    "backgroundColor": "#170A14",
     "splash": {
-      "backgroundColor": "#F7F3ED",
-      "resizeMode": "contain"
+      "image": "./assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#170A14"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.blinddate.app"
-    },
-    "android": {
-      "package": "com.blinddate.app",
-      "adaptiveIcon": {
-        "backgroundColor": "#F7F3ED"
+      "bundleIdentifier": "com.essensedating.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          }
+        ]
       }
     },
+    "android": {
+      "package": "com.essensedating.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#2A1424"
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#5B2A45"
+        }
+      ]
     ],
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Essense",
+      "themeColor": "#2A1424"
     }
   }
 }

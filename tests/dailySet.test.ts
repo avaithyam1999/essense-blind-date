@@ -131,9 +131,11 @@ describe("assembling the set", () => {
       expect(q.index).toBe(i);
       expect(q.slot).toBe(SLOT_ORDER[i]);
     });
-    // Gap fallbacks are sliders on the planned trait.
+    // Gap fallbacks are one-tap scenes (or a slider) on the planned trait.
     const targets = slotTargets(plan);
-    expect(questions[1]).toMatchObject({ format: "slider", targets: [targets[1][0]] });
+    expect(questions[1].targets[0]).toBe(targets[1][0]);
+    expect(["tap", "slider"]).toContain(questions[1].format);
+    if (questions[1].format === "tap") for (const o of questions[1].options ?? []) expect(typeof o.value).toBe("number");
   });
 
   const TOPICS = [
@@ -371,5 +373,24 @@ describe("app client", () => {
   it("knows what's left and today's local date", () => {
     expect(remaining(set).map((q) => q.index)).toEqual([1]);
     expect(localDate(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
+  });
+});
+
+import { FALLBACK_BANK } from "../supabase/functions/_shared/fallbackBank";
+import { TRAITS as ALL_TRAITS } from "../supabase/functions/_shared/traits";
+describe("fallback bank", () => {
+  it("covers every trait with valid, unblocked one-tap scenes", () => {
+    for (const t of ALL_TRAITS) {
+      const bank = FALLBACK_BANK[t.key];
+      expect(bank?.length, t.key).toBeGreaterThan(0);
+      for (const b of bank) {
+        expect(isBlocked(b.text)).toBe(false);
+        expect(b.options.length).toBeGreaterThanOrEqual(2);
+        expect(b.options.length).toBeLessThanOrEqual(4);
+        for (const o of b.options) expect(o.value).toBeGreaterThanOrEqual(0);
+        const q = checkQuestion({ text: b.text, format: "tap", targets: [t.key], options: b.options }, 0, "gap", []);
+        expect(q, b.text).not.toBeNull();
+      }
+    }
   });
 });

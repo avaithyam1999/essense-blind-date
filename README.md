@@ -1,8 +1,10 @@
-# Blind Date — MVP app
+# Essense
 
-A cross-platform (iOS + Android) prototype of the Blind Date concept: no photos anywhere, users swipe on written descriptions, and name + physical description unlock only after a mutual match. Built with Expo/React Native + Supabase.
+A swipe-free blind-date app for Atlanta (21+), built with Expo/React Native and Supabase. People answer a few fun questions a day; Essense learns who they are, proposes one date at a time with a friend-style description, picks a public place, shares outfits 2 hours before and reveals names 15 minutes before.
 
-This is a working MVP scaffold meant for testing on your own device, not an app-store-ready build. See the "What's not done yet" section before showing this to real users.
+- Launch plan and status: `docs/LAUNCH_PLAN.md`
+- Store listing copy and privacy answers: `docs/STORE_LISTING.md`
+- The owner's click-by-click steps: `docs/YOUR_STEPS.md`
 
 ## Stack
 
@@ -64,11 +66,11 @@ npx serve dist --single  # optional: preview at http://localhost:3000
 
 1. Sign up with a real or throwaway email (Supabase's default email confirmation may require a real inbox — you can disable "Confirm email" in Authentication → Providers → Email for local testing).
 2. Complete onboarding: basic info → questionnaire → self-description → physical description.
-3. You'll land on the swipe deck. With only your own account signed up, the queue will be empty — see the seeding step below to populate other profiles to swipe on.
+3. You'll land on the Today screen with your first daily questions. Dates are proposed once you (and someone compatible) have 5 days of answers; see `propose-dates` below.
 
 ### Populate sample profiles (recommended for testing)
 
-`supabase/sample-profiles.json` has the 20 diverse sample profiles from the prototyping phase. `scripts/seed.js` turns them into real accounts in your Supabase project so you have something to actually swipe on and test the queue/exposure-cap logic against:
+`supabase/sample-profiles.json` has the 20 diverse sample profiles from the prototyping phase. `scripts/seed.js` turns them into real accounts in your Supabase project for testing:
 
 ```
 SUPABASE_URL=https://your-project.supabase.co \
@@ -90,7 +92,7 @@ supabase functions deploy daily-question
 supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-The app calls the function lazily — the first time a user opens the swipe screen each day, their question is generated (personalized from their own profile) and a banner appears. Without the deployed function the app fails soft: no banner, nothing breaks. If generation fails (no key, model error, invalid output), the user still gets the trait's default hand-written phrasing.
+This older one-question function is no longer used by the app.
 
 ### User model (trait scores, interests, portrait)
 
@@ -124,26 +126,29 @@ Without the key, every question comes from the hand-written fallbacks and open a
 
 Sign-up asks for a birthday, not an age. In the SQL Editor, run `supabase/birthdate.sql` (after `daily-sets.sql`). It adds `profiles.birthdate`, sets `age` from it on every save (refusing anyone under 21), and schedules a daily job that updates ages as birthdays pass.
 
-## How the pieces map to the design decisions
+### Launch pieces (dates, safety, deletion)
 
-- `lib/questions.ts` — the ~28-question onboarding bank (values/lifestyle, interests, personality), with skippable flavor questions.
-- `lib/compatibility.ts` — TypeScript reference implementation of the blended compatibility score. The actual scoring used by the app happens server-side in `compute_compatibility()` (schema.sql) so it can't be tampered with client-side; keep both in sync if you change the model.
-- `supabase/schema.sql` → `build_queue()` — the curated daily deck: pre-filters by gender/seeking + city, ranks by compatibility, caps how many users can see the same profile per day, and reserves a couple of slots for lower-exposure profiles so attention doesn't concentrate on a few people.
-- `supabase/schema.sql` → `get_match_reveal()` — the only path by which a user's name and physical description are ever exposed to someone else, and only after a mutual match.
-- `components/SwipeCard.tsx` — the pre-match card (age, neighborhood, bio, interests, teaser, score — deliberately no name/appearance).
-- `components/MatchModal.tsx` — the reveal moment.
+1. In the SQL Editor, run `supabase/launch.sql` (after `birthdate.sql`). It adds venues, date proposals, reports, blocks and pausing.
+2. Deploy the functions:
+
+```
+supabase functions deploy home
+supabase functions deploy date
+supabase functions deploy delete-account
+supabase functions deploy propose-dates --no-verify-jwt
+```
+
+3. Schedule `propose-dates` once a day (Supabase → Integrations → Cron) with `Authorization: Bearer <service role key>`. It pairs eligible people (`supabase/functions/_shared/matching.ts`), picks a shared free time, and writes each person a card about the other.
+4. Add public date spots to the `venues` table.
+
+## How the pieces fit
+
+- `lib/interview.ts` — the sign-up interview (duels, scales, scenarios, stories) and how answers are stored for the AI read.
+- `supabase/functions/_shared/matching.ts` — who can be paired, scoring, timing, and what each person sees at each stage.
+- `supabase/functions/_shared/fallbackBank.ts` — hand-written one-tap daily questions for every trait.
+- `components/DateCard.tsx` — the date, from proposal to reveal to feedback.
+- `components/ui/` — the design system (type, buttons, choices, fields, progress, night backdrop).
 
 ## What's not done yet
 
-This is a functional skeleton, not a finished product. Known gaps, roughly in the order you'd probably want to tackle them:
-
-- **Location filtering is city-string matching**, not real radius/distance (schema.sql has lat/long columns ready for a proper `earthdistance`/PostGIS-based radius query later).
-- **No profile editing UI** after onboarding.
-- **No push notifications** for new matches.
-- **No date-venue suggestion or day-of outfit prompt** (both were in the concept doc's roadmap, not yet built).
-- **No content moderation / reporting / blocking.**
-- **No account deletion flow**, no payments/subscription tiers (freemium swipe limits were part of the plan — not implemented).
-- **Identity verification / anti-catfishing** was flagged as an open question in the concept phase and still is.
-- **IRL safety features** (check-ins, SOS, mandatory public venues) were explicitly deferred in the concept doc — worth revisiting before any real users meet up through this.
-- The SQL `compute_compatibility()` doesn't yet implement the "adjacent answer" partial-credit table that `lib/compatibility.ts` has (see the comment in schema.sql) — minor scoring divergence between the two.
-- This hasn't been run against a live Supabase instance or a real device/simulator yet. Expect first-run debugging, especially around RLS policies and the RPC function signatures.
+See `docs/LAUNCH_PLAN.md` for what's built, what the stores require, and what's planned for 1.1.

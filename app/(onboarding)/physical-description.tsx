@@ -1,92 +1,20 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView } from "react-native";
-import { notify } from "@/lib/notify";
+import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
+import { notify } from "@/lib/notify";
+import { haptic } from "@/lib/haptics";
 import { theme } from "@/lib/theme";
+import { Body, Button, Choice, Em, Eyebrow, FadeIn, Field, Label, Screen, Small, Title } from "@/components/ui";
 
-// Structured, non-photo physical description. Hair and eye color are simple
-// picks; height and build are optional and use neutral words only. Race and
-// ethnicity are never asked. A tasteful line (hair color, overall stature)
-// may appear on a date card; physical details are otherwise used only for
-// the other person's private preferences and never rank anyone.
-export default function PhysicalDescription() {
-  const { session } = useAuth();
-  const [favoriteFeature, setFavoriteFeature] = useState("");
-  const [styleAndVibe, setStyleAndVibe] = useState("");
-  const [hairColor, setHairColor] = useState<string | null>(null);
-  const [eyeColor, setEyeColor] = useState<string | null>(null);
-  const [heightBand, setHeightBand] = useState<string | null>(null);
-  const [build, setBuild] = useState<string | null>(null);
-  const [hair, setHair] = useState("");
-  const [signatureDetail, setSignatureDetail] = useState("");
-  const [energyOthersNotice, setEnergyOthersNotice] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  const requiredFilled =
-    hairColor && eyeColor && favoriteFeature.trim() && styleAndVibe.trim() && energyOthersNotice.trim();
-
-  async function handleFinish() {
-    if (!requiredFilled) {
-      notify("A few required fields left", "Hair color, eye color, favorite feature, style & vibe, and how people describe your energy are required. Height, build, hair style and signature detail are optional.");
-      return;
-    }
-    if (!session) return;
-
-    setSubmitting(true);
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        physical_description: {
-          favorite_feature: favoriteFeature.trim(),
-          style_and_vibe: styleAndVibe.trim(),
-          hair_color: hairColor,
-          eye_color: eyeColor,
-          height_band: heightBand,
-          build,
-          hair: hair.trim() || null,
-          signature_detail: signatureDetail.trim() || null,
-          energy_others_notice: energyOthersNotice.trim(),
-        },
-        onboarding_complete: true,
-      })
-      .eq("id", session.user.id);
-    setSubmitting(false);
-
-    if (error) {
-      notify("Couldn't save", error.message);
-      return;
-    }
-    // Builds the first version of how Essense understands this person. Best
-    // effort: if it fails, the daily-question flow rebuilds it later.
-    supabase.functions.invoke("seed-user-model").catch(() => {});
-    router.replace("/(main)/swipe");
-  }
-
-  return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.eyebrow}>Step 4 of 4</Text>
-      <Text style={styles.title}>The look</Text>
-      <Text style={styles.subtitle}>No photos, ever. A light touch of this (like your hair color) may show up when you're suggested to someone. The rest stays private.</Text>
-
-      <Picker label="Hair color" options={HAIR_COLORS} value={hairColor} onChange={setHairColor} />
-      <Picker label="Eye color" options={EYE_COLORS} value={eyeColor} onChange={setEyeColor} />
-      <Picker label="Height" options={HEIGHT_BANDS} value={heightBand} onChange={setHeightBand} optional />
-      <Picker label="Build" options={BUILDS} value={build} onChange={setBuild} optional />
-
-      <Field label="Favorite physical feature" placeholder="e.g. My hands -- always covered in clay." value={favoriteFeature} onChangeText={setFavoriteFeature} />
-      <Field label="Style & vibe" placeholder="e.g. Effortless and earthy, thrifted linen over anything trendy." value={styleAndVibe} onChangeText={setStyleAndVibe} />
-
-      <Field label="What people notice about your energy" placeholder="e.g. Warm and a little chaotic in the best way" value={energyOthersNotice} onChangeText={setEnergyOthersNotice} />
-      <Field label="Hair style" placeholder="e.g. Usually in a messy bun" value={hair} onChangeText={setHair} optional />
-      <Field label="A signature detail (optional)" placeholder="e.g. Always has at least one ring she made herself." value={signatureDetail} onChangeText={setSignatureDetail} optional />
-
-      <Pressable style={styles.button} onPress={handleFinish} disabled={submitting}>
-        <Text style={styles.buttonText}>{submitting ? "Finishing up..." : "Finish setting up my profile"}</Text>
-      </Pressable>
-    </ScrollView>
-  );
+// "The look": a few picks, no photos. Race and ethnicity are never asked.
+// A tasteful line (hair, overall stature, style) may appear on a date card;
+// physical details are otherwise only used for the other person's private
+// preferences and never rank anyone.
+interface Option {
+  value: string;
+  label: string;
 }
 
 const HAIR_COLORS: Option[] = [
@@ -111,9 +39,9 @@ const EYE_COLORS: Option[] = [
 
 const HEIGHT_BANDS: Option[] = [
   { value: "under 5'3", label: "Under 5'3\"" },
-  { value: "5'3 to 5'6", label: "5'3\" to 5'6\"" },
-  { value: "5'7 to 5'10", label: "5'7\" to 5'10\"" },
-  { value: "5'11 to 6'2", label: "5'11\" to 6'2\"" },
+  { value: "5'3 to 5'6", label: "5'3\"–5'6\"" },
+  { value: "5'7 to 5'10", label: "5'7\"–5'10\"" },
+  { value: "5'11 to 6'2", label: "5'11\"–6'2\"" },
   { value: "over 6'2", label: "Over 6'2\"" },
 ];
 
@@ -125,93 +53,134 @@ const BUILDS: Option[] = [
   { value: "broad", label: "Broad" },
 ];
 
-interface Option {
-  value: string;
-  label: string;
-}
+const STYLES = ["Classic", "Streetwear", "Athleisure", "Minimal", "Artsy", "Preppy", "Boho", "Edgy", "Dressed up", "Comfy first"];
+const ENERGIES = ["Warm", "Calm", "Big energy", "Dry wit", "Bubbly", "Thoughtful", "Mysterious", "Goofy"];
 
-// Tap to pick, tap again to clear (so optional picks can be left empty).
-function Picker({
-  label,
-  options,
-  value,
-  onChange,
-  optional,
-}: {
-  label: string;
-  options: Option[];
-  value: string | null;
-  onChange: (v: string | null) => void;
-  optional?: boolean;
-}) {
+export default function PhysicalDescription() {
+  const { session } = useAuth();
+  const [hairColor, setHairColor] = useState<string | null>(null);
+  const [eyeColor, setEyeColor] = useState<string | null>(null);
+  const [heightBand, setHeightBand] = useState<string | null>(null);
+  const [build, setBuild] = useState<string | null>(null);
+  const [style, setStyle] = useState<string[]>([]);
+  const [energy, setEnergy] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const ready = hairColor && eyeColor && style.length && energy.length;
+
+  function toggle(list: string[], set: (v: string[]) => void, v: string, max: number) {
+    set(list.includes(v) ? list.filter((x) => x !== v) : list.length < max ? [...list, v] : list);
+  }
+
+  async function finish() {
+    if (!ready) return notify("Almost there", "Hair, eyes, a style and an energy are all we need. Height and build are up to you.");
+    if (!session) return;
+    setSubmitting(true);
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        physical_description: {
+          hair_color: hairColor,
+          eye_color: eyeColor,
+          height_band: heightBand,
+          build,
+          style_and_vibe: style.join(", "),
+          energy_others_notice: energy.join(", "),
+          favorite_feature: notice.trim(),
+          signature_detail: notice.trim() || null,
+        },
+        onboarding_complete: true,
+      })
+      .eq("id", session.user.id);
+    setSubmitting(false);
+    if (error) return notify("Couldn't save", error.message);
+    haptic.success();
+    // Builds the first version of how Essense understands this person. Best
+    // effort: if it fails, the daily questions rebuild it later.
+    supabase.functions.invoke("seed-user-model").catch(() => {});
+    router.replace("/(main)/home");
+  }
+
   return (
-    <View style={{ marginBottom: 16 }}>
-      <Text style={styles.label}>
-        {label} {optional && <Text style={styles.optionalTag}>optional</Text>}
-      </Text>
-      <View style={styles.chipRow}>
-        {options.map((o) => {
-          const selected = value === o.value;
-          return (
-            <Pressable
-              key={o.value}
-              onPress={() => onChange(selected ? null : o.value)}
-              style={[styles.chip, selected && styles.chipSelected]}
-            >
-              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{o.label}</Text>
-            </Pressable>
-          );
-        })}
+    <Screen mood="night" scroll keyboard contentStyle={styles.content}>
+      <FadeIn>
+        <Eyebrow tone="gold">Last step · The look</Eyebrow>
+      </FadeIn>
+      <FadeIn delay={80}>
+        <Title tone="night" style={styles.title}>
+          No photos. <Em style={{ color: theme.colors.gold }}>Just a sketch.</Em>
+        </Title>
+      </FadeIn>
+      <FadeIn delay={160}>
+        <Body tone="nightSoft">
+          Your date gets a light, kind description before you meet, the way a friend would describe you. Never a photo, and nothing that ranks anyone.
+        </Body>
+      </FadeIn>
+
+      <Group title="Hair">
+        {HAIR_COLORS.map((o) => (
+          <Choice key={o.value} compact night label={o.label} selected={hairColor === o.value} onPress={() => setHairColor(o.value)} />
+        ))}
+      </Group>
+      <Group title="Eyes">
+        {EYE_COLORS.map((o) => (
+          <Choice key={o.value} compact night label={o.label} selected={eyeColor === o.value} onPress={() => setEyeColor(o.value)} />
+        ))}
+      </Group>
+      <Group title="Your style" hint="Up to 2">
+        {STYLES.map((s) => (
+          <Choice key={s} compact night label={s} selected={style.includes(s)} onPress={() => toggle(style, setStyle, s, 2)} />
+        ))}
+      </Group>
+      <Group title="The energy you walk in with" hint="Up to 2">
+        {ENERGIES.map((s) => (
+          <Choice key={s} compact night label={s} selected={energy.includes(s)} onPress={() => toggle(energy, setEnergy, s, 2)} />
+        ))}
+      </Group>
+      <Group title="Height" hint="Optional">
+        {HEIGHT_BANDS.map((o) => (
+          <Choice key={o.value} compact night label={o.label} selected={heightBand === o.value} onPress={() => setHeightBand(heightBand === o.value ? null : o.value)} />
+        ))}
+      </Group>
+      <Group title="Build" hint="Optional">
+        {BUILDS.map((o) => (
+          <Choice key={o.value} compact night label={o.label} selected={build === o.value} onPress={() => setBuild(build === o.value ? null : o.value)} />
+        ))}
+      </Group>
+      <View style={styles.group}>
+        <View style={styles.groupHead}>
+          <Label style={styles.groupTitle}>What do people notice first?</Label>
+          <Small tone="nightMuted">Optional</Small>
+        </View>
+        <Field night placeholder="My laugh, my tattoos, the glasses…" value={notice} onChangeText={setNotice} maxLength={120} />
       </View>
-    </View>
+
+      <View style={styles.bottom}>
+        <Button label="Finish" variant="gold" onPress={finish} loading={submitting} disabled={!ready} />
+      </View>
+    </Screen>
   );
 }
 
-function Field({
-  label,
-  placeholder,
-  value,
-  onChangeText,
-  optional,
-}: {
-  label: string;
-  placeholder: string;
-  value: string;
-  onChangeText: (t: string) => void;
-  optional?: boolean;
-}) {
+function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <View style={{ marginBottom: 16 }}>
-      <Text style={styles.label}>
-        {label} {optional && <Text style={styles.optionalTag}>optional</Text>}
-      </Text>
-      <TextInput style={styles.input} placeholder={placeholder} placeholderTextColor={theme.colors.textMuted} value={value} onChangeText={onChangeText} />
+    <View style={styles.group}>
+      <View style={styles.groupHead}>
+        <Label style={styles.groupTitle}>{title}</Label>
+        {hint ? <Small tone="nightMuted">{hint}</Small> : null}
+      </View>
+      <View style={styles.cloud}>{children}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: theme.colors.bg, padding: 24, paddingTop: 60, paddingBottom: 60 },
-  eyebrow: { fontSize: 12, letterSpacing: 1.5, textTransform: "uppercase", color: theme.colors.accent, fontWeight: "600", marginBottom: 8 },
-  title: { fontSize: 26, color: theme.colors.textPrimary, marginBottom: 6 },
-  subtitle: { fontSize: 13, color: theme.colors.textSecondary, marginBottom: 24 },
-  label: { fontSize: 13, color: theme.colors.textSecondary, marginBottom: 8, fontWeight: "600" },
-  optionalTag: { color: theme.colors.textMuted, fontWeight: "400", fontStyle: "italic" },
-  input: {
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.control,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    color: theme.colors.textPrimary,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.pill, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#fff" },
-  chipSelected: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent },
-  chipText: { fontSize: 13, color: theme.colors.textSecondary },
-  chipTextSelected: { color: "#fff" },
-  button: { backgroundColor: theme.colors.accent, borderRadius: theme.radius.pill, paddingVertical: 15, alignItems: "center", marginTop: 12 },
-  buttonText: { color: "#fff", fontSize: 15, fontWeight: "600" },
+  content: { paddingTop: 20, paddingBottom: 28 },
+  title: { fontSize: 34, lineHeight: 40, marginTop: 10, marginBottom: 10 },
+  group: { marginTop: 28, gap: 12 },
+  groupHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+  groupTitle: { color: theme.colors.onNight },
+  cloud: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  bottom: { marginTop: 36 },
 });
