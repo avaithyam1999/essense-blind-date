@@ -38,7 +38,7 @@ export default function Safety() {
     }, [])
   );
 
-  const active = date && date.phase !== "proposed" && date.phase !== "closed" ? date : null;
+  const active = date && date.phase !== "closed" ? date : null;
 
   async function callEmergency() {
     const url = Platform.OS === "web" ? "tel:911" : "tel:911";
