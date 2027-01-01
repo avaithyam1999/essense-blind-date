@@ -89,6 +89,18 @@ export default function Home() {
             </FadeIn>
           ) : null}
 
+          {!data?.date && data?.recent ? (
+            <FadeIn delay={80} style={styles.block}>
+              <Card style={styles.recent}>
+                <Body tone="ink" style={styles.recentText}>
+                  {data.recent.outcome === "expired"
+                    ? "Your last date didn't get a yes from both sides in time. No hard feelings. We're already looking again."
+                    : "Your last date isn't happening after all. That's on timing, not on you, and we're already looking for the next one."}
+                </Body>
+              </Card>
+            </FadeIn>
+          ) : null}
+
           {data?.date ? (
             <FadeIn delay={100} style={styles.block}>
               <DateCard date={data.date} onChanged={load} />
@@ -207,6 +219,8 @@ const styles = StyleSheet.create({
   qBody: { marginTop: 14, marginBottom: 18 },
   safetyRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.border },
   safetyTitle: { fontFamily: theme.fonts.bodySemi },
+  recent: { backgroundColor: theme.colors.accentTint },
+  recentText: { fontFamily: theme.fonts.displayItalic, fontSize: 17, lineHeight: 25 },
   remind: { backgroundColor: theme.colors.goldSoft },
   remindBody: { marginTop: 6, marginBottom: 14 },
   remindRow: { flexDirection: "row", gap: 8, alignItems: "center" },

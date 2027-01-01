@@ -61,7 +61,28 @@ Deno.serve(async (req) => {
     date = viewFor(row, me, (other as { name?: string } | null)?.name ?? null, new Date());
   }
 
+  // A date that fell through in the last two days gets a kind word, so a
+  // yes that went unanswered doesn't just vanish.
+  let recent: { outcome: string } | null = null;
+  if (!row) {
+    const since = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+    const { data: closed } = await db
+      .from("date_proposals")
+      .select("status, user_a, a_response, b_response, a_reason, b_reason")
+      .or(`user_a.eq.${me},user_b.eq.${me}`)
+      .in("status", ["declined", "cancelled", "expired"])
+      .gte("updated_at", since)
+      .order("updated_at", { ascending: false })
+      .limit(1);
+    const c = closed?.[0] as { status: string; user_a: string; a_response: string | null; b_response: string | null } | undefined;
+    if (c) {
+      const mine = c.user_a === me ? c.a_response : c.b_response;
+      if (mine !== "decline") recent = { outcome: c.status };
+    }
+  }
+
   return json({
+    recent,
     name: (profile.data as { name?: string } | null)?.name ?? "",
     paused: Boolean((profile.data as { paused?: boolean } | null)?.paused),
     journey: { days: questionDays, needed: MIN_QUESTION_DAYS, message: progressMessage(progress), progress },

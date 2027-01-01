@@ -25,6 +25,7 @@ export interface HomeData {
   journey: { days: number; needed: number; message: string; progress: number };
   today: { answered: number; total: number } | null;
   date: DateView | null;
+  recent?: { outcome: string } | null;
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; reason: "unauthenticated" | "unavailable" | "error"; message: string };

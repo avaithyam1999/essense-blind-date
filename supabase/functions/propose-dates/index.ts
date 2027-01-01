@@ -32,6 +32,15 @@ Deno.serve(async (req) => {
   const db = serviceClient();
   const now = new Date();
 
+  // Proposals nobody finished answering expire 12 hours before the date.
+  if (!body.dry_run) {
+    await db
+      .from("date_proposals")
+      .update({ status: "expired", updated_at: now.toISOString() })
+      .eq("status", "proposed")
+      .lt("starts_at", new Date(now.getTime() + 12 * 3600 * 1000).toISOString());
+  }
+
   const { data: profiles } = await db
     .from("profiles")
     .select("id, name, age, gender, seeking, age_min_pref, age_max_pref, questionnaire, physical_description, paused, banned")

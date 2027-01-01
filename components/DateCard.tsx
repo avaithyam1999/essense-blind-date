@@ -128,6 +128,9 @@ function Proposed({ date, onChanged }: { date: DateView; onChanged: () => void }
       </Body>
       <Shared items={date.shared} />
       <When iso={date.starts_at} />
+      <Small tone="gold" style={styles.note}>
+        Answer by {formatWhen(new Date(new Date(date.starts_at).getTime() - 12 * 3600 * 1000).toISOString())}
+      </Small>
       <Small tone="nightMuted" style={styles.note}>
         You'll get the place once you both say yes. Outfits 2 hours before, names 15 minutes before.
       </Small>

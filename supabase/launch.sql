@@ -12,6 +12,7 @@
 alter table profiles add column if not exists paused boolean not null default false;
 alter table profiles add column if not exists banned boolean not null default false;
 alter table profiles add column if not exists last_active_at timestamptz;
+alter table profiles add column if not exists no_shows int not null default 0;
 
 -- ---------------------------------------------------------------------------
 -- Venues: a curated list of public places dates can happen. Add your own

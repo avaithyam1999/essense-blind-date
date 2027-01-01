@@ -96,8 +96,19 @@ Deno.serve(async (req) => {
       const patch: Record<string, unknown> = { [`${seat}_feedback`]: feedback };
       const otherFeedback = row[`${otherSeat}_feedback`] as { again?: boolean } | null;
       if (otherFeedback) patch.status = "completed";
+      if (row[`${seat}_feedback`]) return json({ error: "already sent" }, 409);
+      if (row.status !== "accepted" && row.status !== "completed") return json({ error: "no date to review" }, 409);
+      if (now < startsAt) return json({ error: "too early" }, 409);
       await update(patch);
-      // TODO(next): when both say "again", open the 24-hour contact-swap chat.
+      // No-shows: the first is forgiven, the second closes the account
+      // (community guidelines). Only counted when the other person never
+      // checked in either, so one person's word alone can't ban someone.
+      if (went === "no_show" && !row[`${otherSeat}_checked_in_at`]) {
+        const { data: p } = await db.from("profiles").select("no_shows").eq("id", other).maybeSingle();
+        const strikes = Number((p as { no_shows?: number } | null)?.no_shows ?? 0) + 1;
+        await db.from("profiles").update({ no_shows: strikes, banned: strikes >= 2 }).eq("id", other);
+      }
+      // Next: when both say "again", open the 24-hour contact-swap chat.
       return json({ ok: true, both_again: Boolean(feedback.again && otherFeedback?.again) });
     }
     case "report": {
