@@ -50,7 +50,8 @@ If it asks you to confirm, type **y**. When each one says "Deployed Functions", 
 ### 6. Check the sign-in problem is gone
 1. On Vercel, open the project → **Settings** → **Environment Variables**. Make sure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` are set for **Production**. If you change either one, go to **Deployments** and click **Redeploy** on the newest one.
 2. In Supabase, check the project isn't **paused** (free projects pause after a week without use; the dashboard shows a **Restore** button if it is). A paused project was the most likely cause of "couldn't reach the server".
-3. Open essense-blind-date.vercel.app in a private window and sign in. If it still fails, the message now says exactly why. Send me a screenshot.
+3. In Supabase, click **Authentication** → **URL Configuration**. Set **Site URL** to `https://essense-blind-date.vercel.app` and add `https://essense-blind-date.vercel.app/**` under **Redirect URLs**, so confirmation and password reset emails open the right page.
+4. Open essense-blind-date.vercel.app in a private window and sign in. If it still fails, the message now says exactly why. Send me a screenshot.
 
 ## Build the phone apps (after A and B are approved)
 

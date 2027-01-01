@@ -64,7 +64,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
-        redirectTo: Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : undefined,
+        redirectTo: `${Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : BRAND.webUrl}/reset-password`,
       });
       if (error) setMessage({ kind: "error", text: friendlyAuthError(error.message) });
       else setMessage({ kind: "info", text: `If ${trimmed} has an account, a reset link is on its way.` });

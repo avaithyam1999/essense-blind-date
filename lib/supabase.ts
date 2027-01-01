@@ -18,5 +18,8 @@ export const supabase = createClient(SERVER.url ?? "https://placeholder.supabase
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    // Email links (confirm, reset password) carry tokens in the URL; the
+    // /reset-password page reads them itself.
+    flowType: "implicit",
   },
 });

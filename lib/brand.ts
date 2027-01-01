@@ -6,6 +6,7 @@ export const BRAND = {
   subtitle: "No swiping. No photos. Answer a few good questions a day, and we'll set you up with one person worth meeting.",
   city: "Atlanta",
   supportEmail: "support@essense.app",
+  webUrl: "https://essense-blind-date.vercel.app",
   privacyUrl: "https://essense-blind-date.vercel.app/privacy",
   termsUrl: "https://essense-blind-date.vercel.app/terms",
 };
