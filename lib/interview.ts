@@ -94,7 +94,7 @@ export const INTERVIEW: InterviewStep[] = [
   {
     kind: "open",
     key: "ideal_weekend",
-    prompt: "Walk me through a really good Saturday, from when you wake up to when you get home.",
+    prompt: "Walk me through your perfect day off, from the first coffee to the ride home.",
     spark: "Start with what you'd eat first…",
     targets: ["night_owl", "social_battery", "spontaneity", "outdoorsy"],
   },
@@ -155,7 +155,7 @@ export const INTERVIEW: InterviewStep[] = [
   {
     kind: "multi",
     question: tap("top_hobbies"),
-    ask: "Pick the three things you *actually* spend your time on.",
+    ask: "Up to three things you *actually* spend your time on.",
     emojis: {
       hiking: "🥾",
       cooking: "🍳",

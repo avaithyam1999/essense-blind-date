@@ -16,7 +16,7 @@ export const palette = {
   line: "#E8DED2",
   ink: "#1E1420",
   inkSoft: "#5E5060",
-  inkMuted: "#9A8C93",
+  inkMuted: "#776970", // 4.8:1 on cream, passes WCAG AA for small text
   plum: "#5B2A45",
   plumBright: "#7A3A5E",
   plumDeep: "#2A1424",
@@ -46,7 +46,7 @@ export const theme = {
     nightDeep: palette.plumNight,
     onNight: "#F7EDE6",
     onNightSoft: "rgba(247,237,230,0.72)",
-    onNightMuted: "rgba(247,237,230,0.45)",
+    onNightMuted: "rgba(247,237,230,0.6)", // about 5:1 on the night cards
     nightLine: "rgba(247,237,230,0.14)",
     pass: "#B9AFA2",
     like: palette.plum,

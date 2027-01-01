@@ -101,3 +101,13 @@ describe("reading open onboarding answers", () => {
     expect(ev.some((e) => e.trait_key === "relationship_seriousness")).toBe(true);
   });
 });
+
+import { scaleLabel } from "../lib/scaleLabel";
+describe("scale labels for screen readers", () => {
+  it("names the ends and the middle in words", () => {
+    expect(scaleLabel(1, "Slow burn", "All in")).toBe("Slow burn");
+    expect(scaleLabel(5, "Slow burn", "All in")).toBe("All in");
+    expect(scaleLabel(2, "Slow burn", "All in")).toBe("Leaning toward Slow burn");
+    expect(scaleLabel(3, "Slow burn", "All in")).toContain("middle");
+  });
+});

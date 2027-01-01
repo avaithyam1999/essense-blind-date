@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 import { notify } from "@/lib/notify";
+import { scaleLabel } from "@/lib/scaleLabel";
 import {
   AVAILABILITY,
   INTERVIEW,
@@ -122,7 +123,7 @@ export default function Interview() {
           </Small>
         </Pressable>
         <View style={styles.headMid}>
-          <Eyebrow tone="gold">{chapter ? `Chapter ${chapter.n} · ${chapter.title}` : "The interview"}</Eyebrow>
+          <Eyebrow tone="gold">{step?.kind === "finale" ? "Interview done" : chapter ? `Chapter ${chapter.n} · ${chapter.title}` : "The interview"}</Eyebrow>
         </View>
         <View style={styles.backBtn} />
       </View>
@@ -323,7 +324,7 @@ function ScaleCard({ step, answer, onAnswer }: StepProps & { step: Extract<Inter
                 key={v}
                 hitSlop={10}
                 accessibilityRole="button"
-                accessibilityLabel={`${v} of 5`}
+                accessibilityLabel={scaleLabel(v, step.low.label, step.high.label)}
                 accessibilityState={{ selected: on }}
                 onPress={() => {
                   haptic.tap();

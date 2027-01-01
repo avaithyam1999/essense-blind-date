@@ -17,10 +17,12 @@ const TONES: Record<Tone, string> = {
 
 type Props = PropsWithChildren<Omit<TextProps, "style"> & { tone?: Tone; center?: boolean; style?: StyleProp<TextStyle> }>;
 
-function make(base: TextStyle, defaultTone: Tone) {
+// Text grows with the phone's text-size setting. Big display type gets a lower
+// ceiling so headlines don't break layouts; body text can grow the most.
+function make(base: TextStyle, defaultTone: Tone, maxScale = 1.6) {
   return function T({ tone = defaultTone, center, style, children, ...rest }: Props) {
     return (
-      <Text {...rest} style={[base, { color: TONES[tone] }, center && styles.center, style]}>
+      <Text maxFontSizeMultiplier={maxScale} {...rest} style={[base, { color: TONES[tone] }, center && styles.center, style]}>
         {children}
       </Text>
     );
@@ -32,17 +34,18 @@ const styles = StyleSheet.create({
 });
 
 // The big, warm serif voice.
-export const Display = make({ fontFamily: theme.fonts.display, fontSize: 40, lineHeight: 46, letterSpacing: -0.8 }, "ink");
-export const Title = make({ fontFamily: theme.fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.4 }, "ink");
-export const Heading = make({ fontFamily: theme.fonts.displayMedium, fontSize: 21, lineHeight: 28, letterSpacing: -0.2 }, "ink");
+export const Display = make({ fontFamily: theme.fonts.display, fontSize: 40, lineHeight: 46, letterSpacing: -0.8 }, "ink", 1.25);
+export const Title = make({ fontFamily: theme.fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.4 }, "ink", 1.35);
+export const Heading = make({ fontFamily: theme.fonts.displayMedium, fontSize: 21, lineHeight: 28, letterSpacing: -0.2 }, "ink", 1.45);
 // Italic serif accent, for emphasis inside a line.
 export const Em = make({ fontFamily: theme.fonts.displayItalic }, "accent");
-export const Body = make({ fontFamily: theme.fonts.body, fontSize: 16, lineHeight: 24 }, "soft");
-export const Small = make({ fontFamily: theme.fonts.body, fontSize: 13, lineHeight: 19 }, "muted");
+export const Body = make({ fontFamily: theme.fonts.body, fontSize: 16, lineHeight: 24 }, "soft", 1.8);
+export const Small = make({ fontFamily: theme.fonts.body, fontSize: 13, lineHeight: 19 }, "muted", 2);
 export const Label = make({ fontFamily: theme.fonts.bodySemi, fontSize: 15, lineHeight: 20 }, "ink");
 export const Eyebrow = make(
   { fontFamily: theme.fonts.bodySemi, fontSize: 11, lineHeight: 14, letterSpacing: 1.8, textTransform: "uppercase" },
-  "accent"
+  "accent",
+  1.4
 );
 
 // Renders *asterisk spans* as the italic accent. Used for narrator lines.

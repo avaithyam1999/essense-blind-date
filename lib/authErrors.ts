@@ -35,7 +35,7 @@ function hostOf(serverUrl: string | null | undefined): string {
 // only, never a key) so a failure can be told apart at a glance.
 export function connectionErrorText(err: unknown, serverUrl: string | null | undefined = SERVER.url): string {
   const raw = err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
-  return `${NETWORK}\n\nDetails: ${raw.slice(0, 160)} · server: ${hostOf(serverUrl)}`;
+  return `${NETWORK}\n\nFor support: ${raw.slice(0, 160)} · server: ${hostOf(serverUrl)}`;
 }
 
 // Supabase reports a failed fetch as an error result rather than throwing.
@@ -66,6 +66,6 @@ export async function explainAuthFailure(errOrMessage: unknown): Promise<string>
   if (!isConnectionError(message) && !(errOrMessage instanceof TypeError)) return friendlyAuthError(message);
   const health = await checkServerHealth();
   const explained = healthText(health);
-  if (explained) return `${explained}\n\nDetails: ${message.slice(0, 120)} · server: ${hostOf(SERVER.url)}`;
+  if (explained) return `${explained}\n\nFor support: ${message.slice(0, 120)} · server: ${hostOf(SERVER.url)}`;
   return connectionErrorText(message);
 }

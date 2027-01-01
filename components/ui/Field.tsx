@@ -13,9 +13,10 @@ export const Field = forwardRef<TextInput, Props>(function Field({ label, night,
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.wrap}>
-      {label ? <Text style={[styles.label, night && { color: theme.colors.onNightSoft }]}>{label}</Text> : null}
+      {label ? <Text maxFontSizeMultiplier={1.6} style={[styles.label, night && { color: theme.colors.onNightSoft }]}>{label}</Text> : null}
       <TextInput
         ref={ref}
+        maxFontSizeMultiplier={1.5}
         placeholderTextColor={night ? theme.colors.onNightMuted : theme.colors.textMuted}
         {...rest}
         onFocus={(e) => {

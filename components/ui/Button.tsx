@@ -44,7 +44,7 @@ export function Button({ label, onPress, variant = "primary", disabled, loading,
         {loading ? (
           <ActivityIndicator color={TEXT[variant]} />
         ) : (
-          <Text style={[styles.text, small && styles.smallText, { color: inactive && variant === "gold" ? theme.colors.onNightMuted : TEXT[variant] }]}>{label}</Text>
+          <Text maxFontSizeMultiplier={1.4} style={[styles.text, small && styles.smallText, { color: inactive && variant === "gold" ? theme.colors.onNightMuted : TEXT[variant] }]}>{label}</Text>
         )}
       </Pressable>
     </Animated.View>

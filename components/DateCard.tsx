@@ -256,10 +256,10 @@ function Confirmed({ date, onChanged }: { date: DateView; onChanged: () => void 
         </View>
       ) : (
         <View style={styles.linkRow}>
-          <Pressable onPress={() => router.push("/(main)/safety")} hitSlop={8}>
+          <Pressable onPress={() => router.push("/(main)/safety")} hitSlop={12} accessibilityRole="link">
             <Small tone="gold">Safety tools</Small>
           </Pressable>
-          <Pressable onPress={() => setCancelling(true)} hitSlop={8}>
+          <Pressable onPress={() => setCancelling(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Can't make it? Cancel this date">
             <Small tone="nightMuted">Can't make it?</Small>
           </Pressable>
         </View>

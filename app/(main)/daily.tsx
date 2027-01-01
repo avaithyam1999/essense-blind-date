@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { scaleLabel } from "@/lib/scaleLabel";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { theme } from "@/lib/theme";
@@ -63,7 +64,9 @@ export default function Daily() {
         return setStage("error");
       }
       if (result.status === "error") {
-        setLoadError(result.message);
+        // The server's wording is for us, not for people. Log it, show ours.
+        console.warn("daily-set:", result.message);
+        setLoadError("Today's questions didn't come through.");
         return setStage("error");
       }
       setSet(result.set);
@@ -123,7 +126,11 @@ export default function Daily() {
           </Small>
         </Pressable>
         <Eyebrow tone="gold">
-          {stage === "finished" ? "Done for today" : `Question ${Math.min(doneCount + (stage === "reply" ? 0 : 1), total)} of ${total}`}
+          {stage === "loading" || stage === "error"
+            ? "Today's questions"
+            : stage === "finished"
+              ? "Done for today"
+              : `Question ${Math.min(doneCount + (stage === "reply" ? 0 : 1), total)} of ${total}`}
         </Eyebrow>
         <View style={{ width: 20 }} />
       </View>
@@ -144,7 +151,7 @@ export default function Daily() {
             Hm.
           </Title>
           <Body tone="nightSoft" center>
-            {loadError ?? "Something went sideways."} Let's try that again.
+            {loadError ?? "Something went sideways."} Give it another go in a moment.
           </Body>
           <Button label="Try again" variant="gold" onPress={() => setReloadKey((k) => k + 1)} style={styles.wide} />
           <Button label="Back" variant="ghostNight" onPress={close} style={styles.wide} />
@@ -229,7 +236,8 @@ export default function Daily() {
                       key={n}
                       hitSlop={10}
                       accessibilityRole="button"
-                      accessibilityLabel={`${n} of 5`}
+                      accessibilityLabel={scaleLabel(n, current.slider_labels?.[0] ?? "", current.slider_labels?.[1] ?? "")}
+                      accessibilityState={{ selected: on }}
                       disabled={stage === "saving"}
                       onPress={() => {
                         haptic.tap();

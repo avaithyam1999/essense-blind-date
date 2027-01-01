@@ -38,7 +38,7 @@ export function Choice({ label, sub, emoji, selected, onPress, style, night, com
       >
         {emoji ? <Text style={compact ? styles.emojiSmall : styles.emoji}>{emoji}</Text> : null}
         <View style={compact ? undefined : styles.textCol}>
-          <Text
+          <Text maxFontSizeMultiplier={1.6}
             style={[
               compact ? styles.pillText : styles.label,
               { color: night ? theme.colors.onNight : theme.colors.textPrimary },
@@ -49,7 +49,7 @@ export function Choice({ label, sub, emoji, selected, onPress, style, night, com
             {label}
           </Text>
           {sub && !compact ? (
-            <Text
+            <Text maxFontSizeMultiplier={1.8}
               style={[
                 styles.sub,
                 { color: night ? theme.colors.onNightSoft : theme.colors.textSecondary },

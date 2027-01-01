@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -87,7 +87,8 @@ export default function Home() {
           {offline ? (
             <FadeIn delay={60}>
               <Card style={styles.paused}>
-                <Body tone="ink">We can't reach Essense right now. Pull down to try again.</Body>
+                <Body tone="ink">We can't reach Essense right now. Check your connection, then try again.</Body>
+                <Button label="Try again" small variant="secondary" onPress={refresh} style={styles.retry} />
               </Card>
             </FadeIn>
           ) : null}
@@ -104,7 +105,13 @@ export default function Home() {
             </FadeIn>
           ) : null}
 
-          {data?.date ? (
+          {!data && !offline ? (
+            <View style={[styles.block, styles.skeleton]} accessibilityLabel="Loading your day">
+              <ActivityIndicator color={theme.colors.gold} />
+            </View>
+          ) : null}
+
+          {!data ? null : data.date ? (
             <FadeIn delay={100} style={styles.block}>
               <DateCard date={data.date} onChanged={load} />
             </FadeIn>
@@ -133,6 +140,7 @@ export default function Home() {
             </FadeIn>
           )}
 
+          {data ? (
           <FadeIn delay={180} style={styles.block}>
             <Card>
               <View style={styles.rowBetween}>
@@ -155,15 +163,18 @@ export default function Home() {
               {!doneToday && <Button label={today && today.answered > 0 ? "Keep going" : "Start"} onPress={() => router.push("/(main)/daily")} />}
             </Card>
           </FadeIn>
+          ) : null}
 
           {askReminder && doneToday ? (
             <FadeIn delay={200} style={styles.block}>
               <Card style={styles.remind}>
-                <Heading>Want a nudge tomorrow?</Heading>
-                <Body style={styles.remindBody}>We'll remind you at 7 PM when new questions are ready. Nothing else, ever.</Body>
+                <Heading>Want a heads-up?</Heading>
+                <Body style={styles.remindBody}>
+                  We'll tell you the moment we find someone, and nudge you at 7 PM when new questions are ready. That's it.
+                </Body>
                 <View style={styles.remindRow}>
                   <Button
-                    label="Remind me"
+                    label="Turn on"
                     small
                     onPress={async () => {
                       await enableReminder();
@@ -225,6 +236,8 @@ const styles = StyleSheet.create({
   recent: { backgroundColor: theme.colors.accentTint },
   recentText: { fontFamily: theme.fonts.displayItalic, fontSize: 17, lineHeight: 25 },
   remind: { backgroundColor: theme.colors.goldSoft },
+  retry: { marginTop: 12, alignSelf: "flex-start" },
+  skeleton: { height: 220, borderRadius: 28, backgroundColor: theme.colors.nightDeep, alignItems: "center", justifyContent: "center" },
   remindBody: { marginTop: 6, marginBottom: 14 },
   remindRow: { flexDirection: "row", gap: 8, alignItems: "center" },
 });
