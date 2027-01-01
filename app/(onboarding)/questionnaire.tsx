@@ -1,716 +1,598 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { notify } from "@/lib/notify";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, Platform, Pressable, StyleSheet, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/AuthProvider";
 import { theme } from "@/lib/theme";
-import { BRAND } from "@/lib/brand";
-import { QUESTIONS, type QuestionOption } from "@/lib/questions";
-import { SCRIPT, type Payoff, type Step } from "@/lib/onboardingScript";
-import type { QuestionnaireAnswers } from "@/lib/types";
+import { haptic } from "@/lib/haptics";
+import { notify } from "@/lib/notify";
+import {
+  AVAILABILITY,
+  INTERVIEW,
+  QUESTION_STEPS,
+  buildQuestionnaire,
+  isQuestion,
+  stepKey,
+  type InterviewAnswer,
+  type InterviewStep,
+} from "@/lib/interview";
+import { Body, Button, Choice, Display, Eyebrow, FadeIn, Field, ProgressBar, Rich, Screen, Small, Title } from "@/components/ui";
 
-type AnswerMap = Record<string, unknown>;
+type Answers = Record<string, InterviewAnswer>;
+const storageKey = (uid: string) => `essense:interview:${uid}`;
 
-// Custom (write-your-own) answers live under `<key>_custom` with the
-// canonical key left unset, so scoring treats the question as skipped for
-// this user -- see the note in lib/questions.ts.
-const customKey = (key: string) => `${key}_custom`;
-
-type ChatItem =
-  | { id: number; type: "mm"; text: string }
-  | { id: number; type: "me"; text: string }
-  | { id: number; type: "stat"; text: string };
-
-type ChipsStep = Extract<Step, { kind: "chips" }>;
-type MultiStep = Extract<Step, { kind: "multi" }>;
-type TextStep = Extract<Step, { kind: "text" }>;
-
-type Awaiting =
-  | { mode: "idle" }
-  | { mode: "button"; label: string }
-  | { mode: "chips"; step: ChipsStep }
-  | { mode: "chips-custom"; step: ChipsStep }
-  | { mode: "multi"; step: MultiStep; picks: string[] }
-  | { mode: "text"; step: TextStep }
-  | { mode: "finale" };
-
-// The onboarding chat (see lib/onboardingScript.ts for the flow itself).
-// One conversation: every answer is a tap or a few words, and the narrator's
-// lines type themselves out. The finale slides over it as a panel.
-export default function Questionnaire() {
+// The sign-up interview (content lives in lib/interview.ts). One moment per
+// screen; the format changes every few cards. Progress is kept on the device,
+// so closing the app mid-way picks up where you left off.
+export default function Interview() {
   const { session } = useAuth();
-  const [stepIndex, setStepIndex] = useState(0);
-  const [items, setItems] = useState<ChatItem[]>([]);
-  const [typing, setTyping] = useState(false);
-  const [phase, setPhase] = useState("getting to know you");
-  const [awaiting, setAwaiting] = useState<Awaiting>({ mode: "idle" });
-  const [progress, setProgress] = useState(0); // 0..1, answered/skipped keys
-  const [draft, setDraft] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const uid = session?.user.id;
+  const [index, setIndex] = useState(0);
+  const [history, setHistory] = useState<number[]>([]);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [restored, setRestored] = useState(false);
+  const [quip, setQuip] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
 
-  const answersRef = useRef<AnswerMap>({});
-  const handledRef = useRef(new Set<string>());
-  const nextIdRef = useRef(1);
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const scrollRef = useRef<ScrollView>(null);
-  const fade = useRef(new Animated.Value(1)).current;
-  // What to run once a narrator line has finished typing, by chat item id.
-  const afterTypedRef = useRef(new Map<number, () => void>());
-
-  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
-
-  function later(ms: number, fn: () => void) {
-    timersRef.current.push(setTimeout(fn, ms));
-  }
-
-  function pushItem(type: ChatItem["type"], text: string): number {
-    const id = nextIdRef.current++;
-    setItems((prev) => [...prev, { id, type, text }]);
-    return id;
-  }
-
-  // A short "..." pause, then the line types itself out; `then` runs once
-  // the last character is on screen.
-  function sayThen(text: string, delay: number, then: () => void) {
-    setTyping(true);
-    later(Math.min(delay, 600), () => {
-      setTyping(false);
-      const id = nextIdRef.current;
-      afterTypedRef.current.set(id, () => later(250, then));
-      pushItem("mm", text);
-    });
-  }
-
-  function lineTyped(id: number) {
-    const fn = afterTypedRef.current.get(id);
-    afterTypedRef.current.delete(id);
-    fn?.();
-  }
-
-  function advance() {
-    setAwaiting({ mode: "idle" });
-    setStepIndex((i) => i + 1);
-  }
-
-  // Once a question and its answer are done, the screen fades out and
-  // clears, so only the current question is ever on screen (no chat log).
-  function finishExchange(hold = 0) {
-    setAwaiting({ mode: "idle" });
-    later(hold, () => {
-      Animated.timing(fade, { toValue: 0, duration: 280, useNativeDriver: false }).start(() => {
-        afterTypedRef.current.clear();
-        setItems([]);
-        fade.setValue(1);
-        advance();
-      });
-    });
-  }
-
-  function recordAnswer(key: string, value: unknown) {
-    answersRef.current[key] = value;
-    delete answersRef.current[customKey(key)];
-    markHandled(key);
-  }
-
-  function recordCustom(key: string, text: string) {
-    answersRef.current[customKey(key)] = text;
-    delete answersRef.current[key];
-    markHandled(key);
-  }
-
-  function recordSkip(key: string) {
-    delete answersRef.current[key];
-    delete answersRef.current[customKey(key)];
-    markHandled(key);
-  }
-
-  function markHandled(key: string) {
-    handledRef.current.add(key);
-    setProgress(handledRef.current.size / QUESTIONS.length);
-  }
-
-  // After an answer lands: a short reply and/or stat pill, a beat to read
-  // it, then the screen clears for the next question.
-  function afterPayoff(payoff: Payoff | undefined) {
-    if (payoff?.quip) {
-      sayThen(payoff.quip, 600, () => {
-        if (payoff.stat) {
-          pushItem("stat", payoff.stat);
-          finishExchange(1800);
-        } else {
-          finishExchange(1100);
-        }
-      });
-    } else if (payoff?.stat) {
-      pushItem("stat", payoff.stat);
-      finishExchange(1800);
-    } else {
-      finishExchange(500);
-    }
-  }
-
-  // The engine: each step of the script arms timers and/or awaits input.
   useEffect(() => {
-    const step = SCRIPT[stepIndex];
-    if (!step) return;
-    switch (step.kind) {
-      case "phase":
-        setPhase(step.label);
-        advance();
-        break;
-      case "say":
-        sayThen(step.text, step.delay ?? 900, advance);
-        break;
-      case "button":
-        setAwaiting({ mode: "button", label: step.label });
-        break;
-      case "chips":
-        sayThen(step.ask ?? step.question.prompt, 1000, () => setAwaiting({ mode: "chips", step }));
-        break;
-      case "multi":
-        sayThen(step.question.prompt, 1000, () => setAwaiting({ mode: "multi", step, picks: [] }));
-        break;
-      case "text":
-        sayThen(step.question.prompt, 1000, () => {
-          setDraft("");
-          setAwaiting({ mode: "text", step });
-        });
-        break;
-      case "finale":
-        setAwaiting({ mode: "finale" });
-        break;
+    if (!uid) return;
+    AsyncStorage.getItem(storageKey(uid))
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as { index?: number; answers?: Answers };
+        if (saved.answers) setAnswers(saved.answers);
+        if (typeof saved.index === "number" && saved.index < INTERVIEW.length) setIndex(saved.index);
+      })
+      .catch(() => {})
+      .finally(() => setRestored(true));
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid || !restored) return;
+    AsyncStorage.setItem(storageKey(uid), JSON.stringify({ index, answers })).catch(() => {});
+  }, [uid, restored, index, answers]);
+
+  const step = INTERVIEW[index];
+  const answeredCount = QUESTION_STEPS.filter((s) => answers[stepKey(s)] && answers[stepKey(s)].kind !== "skip").length;
+  const position = QUESTION_STEPS.findIndex((s) => s === step);
+  const progress = step?.kind === "finale" ? 1 : Math.max(0, position) / QUESTION_STEPS.length;
+  const chapter = useMemo(() => {
+    for (let i = index; i >= 0; i--) {
+      const s = INTERVIEW[i];
+      if (s.kind === "chapter") return s;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepIndex]);
+    return null;
+  }, [index]);
 
-  function pickChip(step: ChipsStep, opt: QuestionOption) {
-    pushItem("me", opt.label);
-    setAwaiting({ mode: "idle" });
-    recordAnswer(step.question.key, opt.value);
-    afterPayoff(step.payoffs?.[opt.value]);
+  function goNext(after = 0, line?: string | null) {
+    if (busy.current) return;
+    busy.current = true;
+    if (line) setQuip(line);
+    setTimeout(() => {
+      setQuip(null);
+      setHistory((h) => [...h, index]);
+      setIndex((i) => Math.min(i + 1, INTERVIEW.length - 1));
+      busy.current = false;
+    }, after);
   }
 
-  function sendCustom(step: ChipsStep) {
-    const text = draft.trim();
-    if (!text) return;
-    pushItem("me", text);
-    setDraft("");
-    setAwaiting({ mode: "idle" });
-    recordCustom(step.question.key, text);
-    afterPayoff(step.customPayoff ?? { quip: "Your words beat my options. Noted." });
+  function goBack() {
+    if (!history.length || busy.current) return;
+    haptic.tap();
+    setQuip(null);
+    setIndex(history[history.length - 1]);
+    setHistory((h) => h.slice(0, -1));
   }
 
-  function togglePick(step: MultiStep, value: string) {
-    setAwaiting((prev) => {
-      if (prev.mode !== "multi") return prev;
-      const max = step.question.maxSelect ?? 99;
-      const picks = prev.picks.includes(value)
-        ? prev.picks.filter((v) => v !== value)
-        : prev.picks.length < max
-          ? [...prev.picks, value]
-          : prev.picks;
-      return { ...prev, picks };
-    });
+  function answer(key: string, a: InterviewAnswer, opts: { hold?: number; quip?: string | null } = {}) {
+    setAnswers((prev) => ({ ...prev, [key]: a }));
+    if (a.kind !== "skip") haptic.success();
+    goNext(opts.hold ?? 420, opts.quip);
   }
 
-  function confirmPicks(step: MultiStep, picks: string[]) {
-    if (picks.length === 0) return;
-    const labels = picks.map((v) => step.question.options?.find((o) => o.value === v)?.label ?? v);
-    pushItem("me", labels.join(", "));
-    setAwaiting({ mode: "idle" });
-    recordAnswer(step.question.key, picks);
-    afterPayoff(step.payoff);
-  }
-
-  function sendText(step: TextStep) {
-    const text = draft.trim();
-    if (!text) return;
-    pushItem("me", text);
-    setDraft("");
-    setAwaiting({ mode: "idle" });
-    recordAnswer(step.question.key, text);
-    afterPayoff(step.payoff);
-  }
-
-  function passText(step: TextStep) {
-    setDraft("");
-    setAwaiting({ mode: "idle" });
-    recordSkip(step.question.key);
-    if (step.skipQuip) sayThen(step.skipQuip, 600, () => finishExchange(1100));
-    else finishExchange();
-  }
-
-  async function saveAndContinue() {
+  async function finish() {
     if (!session) return;
-
-    const grouped: QuestionnaireAnswers = {
-      values_lifestyle: {} as QuestionnaireAnswers["values_lifestyle"],
-      interests: {} as QuestionnaireAnswers["interests"],
-      personality: {} as QuestionnaireAnswers["personality"],
-    };
-    // Custom answers share the base question's category.
-    const categoryOf: Record<string, QuestionnaireAnswers[keyof QuestionnaireAnswers]> = {};
-    for (const q of QUESTIONS) {
-      categoryOf[q.key] = grouped[q.category];
-      categoryOf[customKey(q.key)] = grouped[q.category];
-    }
-    for (const [key, value] of Object.entries(answersRef.current)) {
-      if (value === undefined || !(key in categoryOf)) continue;
-      (categoryOf[key] as unknown as AnswerMap)[key] = value;
-    }
-    // Open answers again, with the question they answer, for the one-time AI
-    // read in seed-user-model.
-    grouped.open_answers = QUESTIONS.filter((q) => q.type === "text" && typeof answersRef.current[q.key] === "string").map(
-      (q) => ({ key: q.key, prompt: q.prompt, text: answersRef.current[q.key] as string })
-    );
-
-    setSubmitting(true);
-    const { error } = await supabase.from("profiles").update({ questionnaire: grouped }).eq("id", session.user.id);
-    setSubmitting(false);
-
-    if (error) {
-      notify("Couldn't save", error.message);
-      return;
-    }
-    router.push("/(onboarding)/self-description");
+    setSaving(true);
+    const questionnaire = buildQuestionnaire(answers);
+    const { error } = await supabase.from("profiles").update({ questionnaire }).eq("id", session.user.id);
+    setSaving(false);
+    if (error) return notify("Couldn't save your answers", `${error.message}\n\nYour answers are still on this phone. Try again in a moment.`);
+    AsyncStorage.removeItem(storageKey(session.user.id)).catch(() => {});
+    router.replace("/(onboarding)/physical-description");
   }
 
-  const answeredCount = Object.keys(answersRef.current).length;
-  const skippedCount = handledRef.current.size - new Set(
-    Object.keys(answersRef.current).map((k) => k.replace(/_custom$/, ""))
-  ).size;
+  if (!restored && uid) return <Screen mood="night">{null}</Screen>;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <Screen mood="night" keyboard scroll contentStyle={styles.content}>
       <View style={styles.head}>
-        <Text style={styles.wordmark}>{BRAND.name}</Text>
-        <Text style={styles.phase}>{phase}</Text>
-      </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${4 + progress * 96}%` }]} />
-      </View>
-
-      <Animated.View style={[styles.chat, { opacity: fade }]}>
-        <ScrollView
-          ref={scrollRef}
-          style={styles.chat}
-          contentContainerStyle={styles.chatContent}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-          keyboardShouldPersistTaps="handled"
+        <Pressable
+          onPress={goBack}
+          disabled={!history.length}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Previous question"
+          style={[styles.backBtn, !history.length && { opacity: 0 }]}
         >
-          {items.map((item) => {
-            if (item.type === "mm") {
-              return (
-                <TypedText
-                  key={item.id}
-                  text={item.text}
-                  style={styles.mm}
-                  emStyle={styles.mmEm}
-                  onDone={() => lineTyped(item.id)}
-                />
-              );
-            }
-            if (item.type === "me") {
-              return (
-                <View key={item.id} style={styles.me}>
-                  <Text style={styles.meText}>{item.text}</Text>
-                </View>
-              );
-            }
-            return (
-              <View key={item.id} style={styles.stat}>
-                <Text style={styles.statText}>{item.text}</Text>
-              </View>
-            );
-          })}
-
-          {typing && <TypingDots />}
-
-          {awaiting.mode === "button" && (
-            <Pressable style={styles.cta} onPress={() => finishExchange()}>
-              <Text style={styles.ctaText}>{awaiting.label}</Text>
-            </Pressable>
-          )}
-
-          {awaiting.mode === "chips" && (
-            <View style={styles.chips}>
-              {awaiting.step.question.options?.map((opt) => (
-                <Pressable key={opt.value} style={styles.chip} onPress={() => pickChip(awaiting.step, opt)}>
-                  <Text style={styles.chipText}>{opt.label}</Text>
-                </Pressable>
-              ))}
-              {awaiting.step.question.allowCustom && (
-                <Pressable
-                  style={[styles.chip, styles.chipDashed]}
-                  onPress={() => {
-                    setDraft("");
-                    setAwaiting({ mode: "chips-custom", step: awaiting.step });
-                  }}
-                >
-                  <Text style={styles.chipText}>None of these — I'll say it my way</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
-
-          {awaiting.mode === "chips-custom" && (
-            <View style={styles.chips}>
-              <Pressable style={[styles.chip, styles.chipDashed]} onPress={() => setAwaiting({ mode: "chips", step: awaiting.step })}>
-                <Text style={styles.chipText}>Actually, show me the options again</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {awaiting.mode === "multi" && (
-            <View style={styles.cloudWrap}>
-              <View style={styles.cloud}>
-                {awaiting.step.question.options?.map((opt) => {
-                  const selected = awaiting.picks.includes(opt.value);
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      style={[styles.cloudChip, selected && styles.cloudChipSelected]}
-                      onPress={() => togglePick(awaiting.step, opt.value)}
-                    >
-                      <Text style={[styles.cloudChipText, selected && styles.cloudChipTextSelected]}>{opt.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={styles.cloudFoot}>
-                <Text style={styles.cloudCount}>
-                  {awaiting.picks.length} / {awaiting.step.question.maxSelect ?? "∞"}
-                </Text>
-                <Pressable
-                  style={[styles.cta, awaiting.picks.length === 0 && styles.ctaDisabled]}
-                  disabled={awaiting.picks.length === 0}
-                  onPress={() => confirmPicks(awaiting.step, awaiting.picks)}
-                >
-                  <Text style={styles.ctaText}>Lock them in</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </ScrollView>
-      </Animated.View>
-
-      {(awaiting.mode === "text" || awaiting.mode === "chips-custom") && (
-        <View style={styles.inputBar}>
-          <TextInput
-            style={styles.input}
-            placeholder={awaiting.mode === "text" ? "Your words..." : "Your answer, your way..."}
-            placeholderTextColor={theme.colors.textMuted}
-            value={draft}
-            onChangeText={setDraft}
-            multiline
-            autoFocus
-          />
-          {awaiting.mode === "text" && awaiting.step.question.skippable && (
-            <Pressable onPress={() => passText(awaiting.step)} hitSlop={8}>
-              <Text style={styles.pass}>Pass</Text>
-            </Pressable>
-          )}
-          <Pressable
-            style={[styles.send, !draft.trim() && styles.ctaDisabled]}
-            disabled={!draft.trim()}
-            onPress={() => (awaiting.mode === "text" ? sendText(awaiting.step) : sendCustom(awaiting.step))}
-          >
-            <Text style={styles.sendText}>↑</Text>
-          </Pressable>
+          <Small tone="nightSoft" style={styles.backText}>
+            ←
+          </Small>
+        </Pressable>
+        <View style={styles.headMid}>
+          <Eyebrow tone="gold">{chapter ? `Chapter ${chapter.n} · ${chapter.title}` : "The interview"}</Eyebrow>
         </View>
-      )}
+        <View style={styles.backBtn} />
+      </View>
+      <ProgressBar value={progress} night />
 
-      {awaiting.mode === "finale" && (
-        <FinalePanel
-          answered={answeredCount}
-          skipped={skippedCount}
-          submitting={submitting}
-          onContinue={saveAndContinue}
-        />
-      )}
-    </KeyboardAvoidingView>
+      <View style={styles.stage} key={index}>
+        {step && (
+          <StepView
+            step={step}
+            answer={answers[isQuestion(step) ? stepKey(step) : ""]}
+            onAnswer={answer}
+            onNext={() => goNext(0)}
+            answeredCount={answeredCount}
+            saving={saving}
+            onFinish={finish}
+          />
+        )}
+      </View>
+
+      {quip ? (
+        <FadeIn duration={260} style={styles.quip}>
+          <Small tone="gold" center style={styles.quipText}>
+            {quip}
+          </Small>
+        </FadeIn>
+      ) : null}
+    </Screen>
   );
 }
 
-const MS_PER_CHAR = 22;
+interface StepProps {
+  step: InterviewStep;
+  answer?: InterviewAnswer;
+  onAnswer: (key: string, a: InterviewAnswer, opts?: { hold?: number; quip?: string | null }) => void;
+  onNext: () => void;
+  answeredCount: number;
+  saving: boolean;
+  onFinish: () => void;
+}
 
-// A narrator line that types itself out, character by character. *Spans*
-// render as plum italics (the mockup's <em>). Calls onDone once, when the
-// whole line is showing.
-function TypedText({
-  text,
-  style,
-  emStyle,
-  onDone,
-}: {
-  text: string;
-  style: object;
-  emStyle: object;
-  onDone: () => void;
-}) {
-  const parts = text.split("*");
-  const total = parts.join("").length;
-  const [shown, setShown] = useState(0);
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+function StepView(props: StepProps) {
+  const { step } = props;
+  switch (step.kind) {
+    case "chapter":
+      return <ChapterCard step={step} onNext={props.onNext} />;
+    case "duel":
+      return <DuelCard {...props} step={step} />;
+    case "scenario":
+      return <ScenarioCard {...props} step={step} />;
+    case "pick":
+      return <PickCard {...props} step={step} />;
+    case "scale":
+      return <ScaleCard {...props} step={step} />;
+    case "multi":
+      return <MultiCard {...props} step={step} />;
+    case "availability":
+      return <AvailabilityCard {...props} step={step} />;
+    case "open":
+      return <OpenCard {...props} step={step} />;
+    case "finish":
+      return <FinishCard {...props} step={step} />;
+    case "finale":
+      return <Finale answered={props.answeredCount} saving={props.saving} onFinish={props.onFinish} />;
+  }
+}
 
-  useEffect(() => {
-    const start = Date.now();
-    const timer = setInterval(() => {
-      const n = Math.min(total, Math.floor((Date.now() - start) / MS_PER_CHAR) + 1);
-      setShown(n);
-      if (n >= total) {
-        clearInterval(timer);
-        doneRef.current();
-      }
-    }, MS_PER_CHAR);
-    return () => clearInterval(timer);
-  }, [total]);
+const promptStyle = [{ fontFamily: theme.fonts.displayMedium, fontSize: 28, lineHeight: 36, color: theme.colors.onNight, letterSpacing: -0.3 }];
+const emStyle = { color: theme.colors.gold };
 
-  let left = shown;
+function Prompt({ text }: { text: string }) {
   return (
-    <Text style={style}>
-      {parts.map((part, i) => {
-        const visible = part.slice(0, Math.max(0, left));
-        left -= part.length;
-        if (!visible) return null;
-        return i % 2 === 1 ? (
-          <Text key={i} style={emStyle}>
-            {visible}
-          </Text>
-        ) : (
-          <Text key={i}>{visible}</Text>
-        );
-      })}
-    </Text>
+    <FadeIn>
+      <Rich text={text} base={promptStyle} em={emStyle} />
+    </FadeIn>
   );
 }
 
-function TypingDots() {
-  const anim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, { toValue: 1, duration: 550, useNativeDriver: false }),
-        Animated.timing(anim, { toValue: 0, duration: 550, useNativeDriver: false }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [anim]);
-
+function ChapterCard({ step, onNext }: { step: Extract<InterviewStep, { kind: "chapter" }>; onNext: () => void }) {
   return (
-    <View style={styles.typing}>
-      {[0, 1, 2].map((i) => (
-        <Animated.View
-          key={i}
-          style={[
-            styles.typingDot,
-            {
-              opacity: anim.interpolate({
-                inputRange: [0, 0.33, 0.66, 1],
-                outputRange: i === 0 ? [1, 0.3, 0.3, 1] : i === 1 ? [0.3, 1, 0.3, 0.3] : [0.3, 0.3, 1, 0.3],
-              }),
-            },
-          ]}
-        />
-      ))}
+    <View style={styles.chapter}>
+      <FadeIn>
+        <Display tone="gold" style={styles.chapterNum}>
+          {String(step.n).padStart(2, "0")}
+        </Display>
+      </FadeIn>
+      <FadeIn delay={150}>
+        <Title tone="night" style={styles.chapterTitle}>
+          {step.title}
+        </Title>
+      </FadeIn>
+      <FadeIn delay={300}>
+        <Body tone="nightSoft" style={styles.chapterLine}>
+          {step.line}
+        </Body>
+      </FadeIn>
+      <FadeIn delay={550} style={styles.bottom}>
+        <Button label={step.n === 1 ? "Let's go" : "Keep going"} variant="gold" onPress={onNext} />
+      </FadeIn>
     </View>
   );
 }
 
-function FinalePanel({
-  answered,
-  skipped,
-  submitting,
-  onContinue,
-}: {
-  answered: number;
-  skipped: number;
-  submitting: boolean;
-  onContinue: () => void;
-}) {
-  const slide = useRef(new Animated.Value(600)).current;
-  useEffect(() => {
-    Animated.timing(slide, { toValue: 0, duration: 480, useNativeDriver: false }).start();
-  }, [slide]);
-
+function DuelCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "duel" }> }) {
+  const chosen = answer?.kind === "choice" ? answer.value : null;
+  const pick = (side: "a" | "b") => onAnswer(step.key, { kind: "choice", value: step[side].label }, { hold: 520 });
   return (
-    <Animated.View style={[styles.finale, { transform: [{ translateY: slide }] }]}>
-      <Text style={styles.finKicker}>profile ready</Text>
-      <Text style={styles.finTitle}>That's the whole interview — and not a form in sight.</Text>
-      <Text style={styles.finRecap}>
-        {answered} signals gathered{skipped > 0 ? `  ·  ${skipped} passed` : ""}  ·  0 forms filled
-      </Text>
-      <Text style={styles.finNote}>
-        Your answers only ever surface as compatibility. Nobody sees them as a list — they just feel them as a
-        surprisingly good match.
-      </Text>
-      <Pressable style={[styles.cta, styles.finCta, submitting && styles.ctaDisabled]} disabled={submitting} onPress={onContinue}>
-        <Text style={styles.ctaText}>{submitting ? "Saving..." : "Save & keep going"}</Text>
+    <View style={styles.body}>
+      <Small tone="nightMuted" style={styles.kicker}>
+        This or that
+      </Small>
+      <Prompt text={step.prompt} />
+      <View style={styles.duel}>
+        <FadeIn delay={120}>
+          <DuelSide side={step.a} selected={chosen === step.a.label} dimmed={!!chosen && chosen !== step.a.label} onPress={() => pick("a")} />
+        </FadeIn>
+        <FadeIn delay={200} style={styles.orWrap}>
+          <View style={styles.orLine} />
+          <Small tone="gold" style={styles.or}>
+            or
+          </Small>
+          <View style={styles.orLine} />
+        </FadeIn>
+        <FadeIn delay={280}>
+          <DuelSide side={step.b} selected={chosen === step.b.label} dimmed={!!chosen && chosen !== step.b.label} onPress={() => pick("b")} />
+        </FadeIn>
+      </View>
+    </View>
+  );
+}
+
+function DuelSide({ side, selected, dimmed, onPress }: { side: { label: string; emoji: string }; selected: boolean; dimmed: boolean; onPress: () => void }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (selected) {
+      Animated.sequence([
+        Animated.spring(scale, { toValue: 1.04, useNativeDriver: true, speed: 30, bounciness: 12 }),
+        Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 30 }),
+      ]).start();
+    }
+  }, [selected, scale]);
+  return (
+    <Animated.View style={{ transform: [{ scale }], opacity: dimmed ? 0.35 : 1 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={side.label}
+        accessibilityState={{ selected }}
+        onPress={() => {
+          haptic.tap();
+          onPress();
+        }}
+        style={[styles.duelSide, selected && styles.duelSelected]}
+      >
+        <Body style={styles.duelEmoji}>{side.emoji}</Body>
+        <Body tone={selected ? "ink" : "night"} style={[styles.duelLabel, selected && { color: theme.colors.nightDeep }]}>
+          {side.label}
+        </Body>
       </Pressable>
     </Animated.View>
   );
 }
 
+function ScenarioCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "scenario" }> }) {
+  const chosen = answer?.kind === "choice" ? answer.value : null;
+  return (
+    <View style={styles.body}>
+      <Small tone="nightMuted" style={styles.kicker}>
+        Scenario
+      </Small>
+      <Prompt text={step.prompt} />
+      <View style={styles.options}>
+        {step.options.map((o, i) => (
+          <FadeIn key={o.label} delay={100 + i * 70}>
+            <Choice
+              night
+              emoji={o.emoji}
+              label={o.label}
+              selected={chosen === o.label}
+              onPress={() => onAnswer(step.key, { kind: "choice", value: o.label }, { hold: 1100, quip: step.quip })}
+            />
+          </FadeIn>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function PickCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "pick" }> }) {
+  const chosen = answer?.kind === "choice" ? answer.value : null;
+  return (
+    <View style={styles.body}>
+      <Prompt text={step.ask} />
+      <View style={styles.options}>
+        {step.question.options?.map((o, i) => (
+          <FadeIn key={o.value} delay={100 + i * 70}>
+            <Choice
+              night
+              emoji={step.emojis[o.value]}
+              label={o.label}
+              selected={chosen === o.value}
+              onPress={() =>
+                onAnswer(step.question.key, { kind: "choice", value: o.value }, { hold: step.quips?.[o.value] ? 1300 : 480, quip: step.quips?.[o.value] })
+              }
+            />
+          </FadeIn>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function ScaleCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "scale" }> }) {
+  const chosen = answer?.kind === "scale" ? answer.value : null;
+  const stops = [1, 2, 3, 4, 5] as const;
+  return (
+    <View style={styles.body}>
+      <Small tone="nightMuted" style={styles.kicker}>
+        Vibe check
+      </Small>
+      <Prompt text={step.prompt} />
+      <FadeIn delay={150} style={styles.scale}>
+        <View style={styles.poles}>
+          <View style={styles.pole}>
+            <Body style={styles.poleEmoji}>{step.low.emoji}</Body>
+            <Small tone="nightSoft">{step.low.label}</Small>
+          </View>
+          <View style={[styles.pole, { alignItems: "flex-end" }]}>
+            <Body style={styles.poleEmoji}>{step.high.emoji}</Body>
+            <Small tone="nightSoft" style={{ textAlign: "right" }}>
+              {step.high.label}
+            </Small>
+          </View>
+        </View>
+        <View style={styles.stops}>
+          <View style={styles.stopLine} />
+          {stops.map((v) => {
+            const size = 26 + Math.abs(v - 3) * 8;
+            const on = chosen === v;
+            return (
+              <Pressable
+                key={v}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={`${v} of 5`}
+                accessibilityState={{ selected: on }}
+                onPress={() => {
+                  haptic.tap();
+                  onAnswer(step.key, { kind: "scale", value: v }, { hold: 480 });
+                }}
+                style={[styles.stop, { width: size, height: size, borderRadius: size / 2 }, on && styles.stopOn]}
+              />
+            );
+          })}
+        </View>
+      </FadeIn>
+    </View>
+  );
+}
+
+function MultiCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "multi" }> }) {
+  const max = step.question.maxSelect ?? 3;
+  const [picks, setPicks] = useState<string[]>(answer?.kind === "multi" ? answer.values : []);
+  const toggle = (v: string) =>
+    setPicks((p) => (p.includes(v) ? p.filter((x) => x !== v) : p.length < max ? [...p, v] : p));
+  return (
+    <View style={styles.body}>
+      <Prompt text={step.ask} />
+      <FadeIn delay={120} style={styles.cloud}>
+        {step.question.options?.map((o) => (
+          <Choice key={o.value} compact night emoji={step.emojis[o.value]} label={o.label} selected={picks.includes(o.value)} onPress={() => toggle(o.value)} />
+        ))}
+      </FadeIn>
+      <View style={styles.bottom}>
+        <Small tone="nightMuted" center style={{ marginBottom: 10 }}>
+          {picks.length} of {max} picked
+        </Small>
+        <Button
+          label={picks.length === max ? "Lock them in" : `Pick ${max - picks.length} more`}
+          variant="gold"
+          disabled={picks.length === 0}
+          onPress={() => onAnswer(step.question.key, { kind: "multi", values: picks }, { hold: 1100, quip: "A person emerges. I can see your Saturdays." })}
+        />
+      </View>
+    </View>
+  );
+}
+
+function AvailabilityCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "availability" }> }) {
+  const [picks, setPicks] = useState<string[]>(answer?.kind === "multi" ? answer.values : []);
+  const toggle = (v: string) => setPicks((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
+  return (
+    <View style={styles.body}>
+      <Small tone="nightMuted" style={styles.kicker}>
+        Pick all that work
+      </Small>
+      <Prompt text={step.ask} />
+      <View style={styles.options}>
+        {AVAILABILITY.map((o, i) => (
+          <FadeIn key={o.value} delay={100 + i * 70}>
+            <Choice night emoji={o.emoji} label={o.label} selected={picks.includes(o.value)} onPress={() => toggle(o.value)} />
+          </FadeIn>
+        ))}
+      </View>
+      <View style={styles.bottom}>
+        <Button label="That's when I'm free" variant="gold" disabled={!picks.length} onPress={() => onAnswer("availability", { kind: "multi", values: picks })} />
+      </View>
+    </View>
+  );
+}
+
+function OpenCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "open" }> }) {
+  const [text, setText] = useState(answer?.kind === "text" ? answer.text : "");
+  const ready = text.trim().length >= 3;
+  return (
+    <View style={styles.body}>
+      <Small tone="nightMuted" style={styles.kicker}>
+        In your words
+      </Small>
+      <Prompt text={step.prompt} />
+      <FadeIn delay={150} style={styles.writeWrap}>
+        <Field night multiline value={text} onChangeText={setText} placeholder={step.spark} style={styles.textArea} autoFocus={Platform.OS !== "web"} />
+        <Small tone="nightMuted" style={styles.hint}>
+          {step.note ?? "A few sentences is perfect. Tap the mic on your keyboard to talk instead."}
+        </Small>
+      </FadeIn>
+      <View style={styles.bottomRow}>
+        {step.skippable ? (
+          <Button label="Skip" variant="ghost" small onPress={() => onAnswer(step.key, { kind: "skip" }, { hold: 0 })} style={styles.skip} />
+        ) : (
+          <View />
+        )}
+        <Button label="Next" variant="gold" disabled={!ready} onPress={() => onAnswer(step.key, { kind: "text", text })} style={styles.next} />
+      </View>
+    </View>
+  );
+}
+
+function FinishCard({ step, answer, onAnswer }: StepProps & { step: Extract<InterviewStep, { kind: "finish" }> }) {
+  const [text, setText] = useState(answer?.kind === "text" ? answer.text : "");
+  const ready = text.trim().length >= 2;
+  return (
+    <View style={styles.body}>
+      <Small tone="nightMuted" style={styles.kicker}>
+        Finish the sentence
+      </Small>
+      <FadeIn>
+        <Display tone="gold" style={styles.stem}>
+          {step.stem}
+        </Display>
+      </FadeIn>
+      <FadeIn delay={150} style={styles.writeWrap}>
+        <Field night big multiline value={text} onChangeText={setText} placeholder={step.placeholder} style={styles.finishInput} autoFocus={Platform.OS !== "web"} />
+      </FadeIn>
+      <View style={styles.bottomRow}>
+        {step.skippable ? (
+          <Button label="Skip" variant="ghost" small onPress={() => onAnswer(step.key, { kind: "skip" }, { hold: 0 })} style={styles.skip} />
+        ) : (
+          <View />
+        )}
+        <Button label="Next" variant="gold" disabled={!ready} onPress={() => onAnswer(step.key, { kind: "text", text })} style={styles.next} />
+      </View>
+    </View>
+  );
+}
+
+// A small constellation: one star for every answer, drawn in on arrival.
+function Finale({ answered, saving, onFinish }: { answered: number; saving: boolean; onFinish: () => void }) {
+  const stars = useMemo(() => {
+    const out: { x: number; y: number; s: number }[] = [];
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < Math.max(8, answered); i++) out.push({ x: rnd() * 100, y: rnd() * 100, s: 3 + rnd() * 5 });
+    return out;
+  }, [answered]);
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    haptic.success();
+    Animated.timing(v, { toValue: 1, duration: 1800, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [v]);
+  return (
+    <View style={styles.body}>
+      <View style={styles.sky}>
+        {stars.map((st, i) => (
+          <Animated.View
+            key={i}
+            style={[
+              styles.star,
+              {
+                left: `${st.x}%`,
+                top: `${st.y}%`,
+                width: st.s,
+                height: st.s,
+                borderRadius: st.s,
+                opacity: v.interpolate({ inputRange: [0, Math.min(0.95, (i + 1) / stars.length), 1], outputRange: [0, 1, 1] }),
+              },
+            ]}
+          />
+        ))}
+      </View>
+      <FadeIn delay={600}>
+        <Eyebrow tone="gold">{answered} answers</Eyebrow>
+      </FadeIn>
+      <FadeIn delay={800}>
+        <Title tone="night" style={styles.finaleTitle}>
+          That's the first chapter of you.
+        </Title>
+      </FadeIn>
+      <FadeIn delay={1000}>
+        <Body tone="nightSoft">
+          From here it's a few new questions a day. After five days, we start looking for someone worth meeting. You'll never see a profile, and nobody sees yours.
+        </Body>
+      </FadeIn>
+      <FadeIn delay={1300} style={styles.bottom}>
+        <Button label="One last thing" variant="gold" loading={saving} onPress={onFinish} />
+      </FadeIn>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: theme.colors.bg },
-  head: {
-    paddingTop: 60,
-    paddingHorizontal: 22,
-    paddingBottom: 10,
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-  },
-  wordmark: { fontFamily: theme.fonts.serif, fontSize: 17, color: theme.colors.textPrimary },
-  phase: {
-    fontFamily: theme.fonts.mono,
-    fontSize: 10.5,
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    color: theme.colors.textMuted,
-  },
-  progressTrack: { height: 3, marginHorizontal: 22, marginBottom: 4, backgroundColor: theme.colors.border, borderRadius: 2, overflow: "hidden" },
-  progressFill: { height: 3, backgroundColor: theme.colors.accent, borderRadius: 2 },
-  chat: { flex: 1 },
-  chatContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28, gap: 14 },
-  mm: { fontFamily: theme.fonts.serif, fontSize: 17.5, lineHeight: 26, color: theme.colors.textPrimary, maxWidth: "92%" },
-  mmEm: { fontStyle: "italic", color: theme.colors.accent },
-  me: {
-    alignSelf: "flex-end",
-    backgroundColor: theme.colors.accent,
-    borderRadius: 18,
-    borderBottomRightRadius: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    maxWidth: "82%",
-  },
-  meText: { color: theme.colors.bg, fontSize: 14.5, lineHeight: 21 },
-  stat: {
-    alignSelf: "flex-start",
-    backgroundColor: theme.colors.accentTint,
-    borderRadius: theme.radius.pill,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    maxWidth: "94%",
-  },
-  statText: { fontFamily: theme.fonts.mono, fontSize: 11.5, lineHeight: 17, color: theme.colors.accent },
-  typing: { flexDirection: "row", gap: 5, paddingVertical: 6, paddingHorizontal: 2 },
-  typingDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.textMuted },
-  cta: {
-    alignSelf: "flex-end",
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radius.pill,
-    paddingVertical: 13,
-    paddingHorizontal: 26,
-  },
-  ctaDisabled: { opacity: 0.4 },
-  ctaText: { color: theme.colors.bg, fontSize: 14.5, fontWeight: "600" },
-  chips: { gap: 8, alignItems: "flex-end" },
-  chip: {
-    backgroundColor: theme.colors.cardBg,
+  content: { paddingTop: 4, paddingBottom: 20 },
+  head: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
+  headMid: { flex: 1, alignItems: "center" },
+  backBtn: { width: 32 },
+  backText: { fontSize: 22, lineHeight: 26 },
+  stage: { flex: 1, paddingTop: 28 },
+  body: { flex: 1 },
+  kicker: { fontFamily: theme.fonts.bodySemi, letterSpacing: 1.4, textTransform: "uppercase", fontSize: 11, marginBottom: 12 },
+  chapter: { flex: 1, justifyContent: "center" },
+  chapterNum: { fontSize: 72, lineHeight: 76, letterSpacing: -2, marginBottom: 8, fontFamily: theme.fonts.displayLight },
+  chapterTitle: { fontSize: 36, lineHeight: 42, marginBottom: 14 },
+  chapterLine: { fontSize: 17, lineHeight: 26, maxWidth: 340 },
+  bottom: { marginTop: "auto", paddingTop: 24 },
+  bottomRow: { marginTop: "auto", paddingTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  skip: { minWidth: 90 },
+  next: { flex: 1, maxWidth: 220 },
+  duel: { marginTop: 32, gap: 4 },
+  duelSide: {
+    borderRadius: theme.radius.card,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1.5,
-    borderColor: theme.colors.accent,
-    borderRadius: 18,
-    borderBottomRightRadius: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    maxWidth: "86%",
-  },
-  chipDashed: { borderStyle: "dashed" },
-  chipText: { color: theme.colors.accent, fontSize: 14, lineHeight: 19 },
-  cloudWrap: { gap: 12 },
-  cloud: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  cloudChip: {
-    backgroundColor: theme.colors.cardBg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  cloudChipSelected: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent },
-  cloudChipText: { fontSize: 13, color: theme.colors.textSecondary },
-  cloudChipTextSelected: { color: theme.colors.bg },
-  cloudFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  cloudCount: { fontFamily: theme.fonts.mono, fontSize: 12, color: theme.colors.textMuted },
-  inputBar: {
+    borderColor: theme.colors.nightLine,
     flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 24,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    backgroundColor: theme.colors.bg,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: theme.colors.cardBg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: theme.colors.textPrimary,
-    maxHeight: 120,
-  },
-  pass: { color: theme.colors.textSecondary, fontSize: 14, paddingVertical: 12 },
-  send: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: theme.colors.accent,
     alignItems: "center",
-    justifyContent: "center",
+    gap: 16,
   },
-  sendText: { color: theme.colors.bg, fontSize: 18, fontWeight: "700" },
-  finale: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: theme.colors.bg,
-    justifyContent: "center",
-    padding: 30,
-    gap: 18,
-    zIndex: 6,
-  },
-  finKicker: {
-    fontFamily: theme.fonts.mono,
-    fontSize: 11,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-    color: theme.colors.accent,
-  },
-  finTitle: { fontFamily: theme.fonts.serif, fontSize: 30, lineHeight: 38, color: theme.colors.textPrimary },
-  finRecap: {
-    fontFamily: theme.fonts.mono,
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: theme.colors.border,
-    paddingVertical: 12,
-  },
-  finNote: { fontSize: 13.5, lineHeight: 21, color: theme.colors.textSecondary, maxWidth: 340 },
-  finCta: { alignSelf: "flex-start", marginTop: 6 },
+  duelSelected: { backgroundColor: theme.colors.gold, borderColor: theme.colors.gold },
+  duelEmoji: { fontSize: 32, lineHeight: 38 },
+  duelLabel: { flex: 1, fontFamily: theme.fonts.displayMedium, fontSize: 20, lineHeight: 26 },
+  orWrap: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 8 },
+  orLine: { flex: 1, height: 1, backgroundColor: theme.colors.nightLine },
+  or: { fontFamily: theme.fonts.displayItalic, fontSize: 16 },
+  options: { marginTop: 28, gap: 10 },
+  scale: { marginTop: 48 },
+  poles: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22, gap: 16 },
+  pole: { flex: 1, gap: 4 },
+  poleEmoji: { fontSize: 28, lineHeight: 34 },
+  stops: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 50 },
+  stopLine: { position: "absolute", left: 20, right: 20, height: 2, backgroundColor: theme.colors.nightLine },
+  stop: { backgroundColor: theme.colors.night, borderWidth: 2, borderColor: theme.colors.onNightMuted },
+  stopOn: { backgroundColor: theme.colors.gold, borderColor: theme.colors.gold },
+  cloud: { marginTop: 24, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  writeWrap: { marginTop: 24, gap: 10 },
+  textArea: { minHeight: 150, textAlignVertical: "top", fontSize: 17, lineHeight: 25 },
+  hint: { marginLeft: 4 },
+  stem: { fontSize: 32, lineHeight: 40, fontFamily: theme.fonts.displayItalic, marginTop: 4 },
+  finishInput: { minHeight: 110, textAlignVertical: "top" },
+  quip: { position: "absolute", left: 24, right: 24, bottom: 96 },
+  quipText: { fontFamily: theme.fonts.displayItalic, fontSize: 17, lineHeight: 24 },
+  sky: { height: 220, marginBottom: 24 },
+  star: { position: "absolute", backgroundColor: theme.colors.gold },
+  finaleTitle: { fontSize: 34, lineHeight: 40, marginVertical: 12 },
 });

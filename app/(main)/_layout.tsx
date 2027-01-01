@@ -9,39 +9,27 @@ export default function MainLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.colors.accent,
         tabBarInactiveTintColor: theme.colors.textMuted,
-        tabBarStyle: { backgroundColor: "#fff", borderTopColor: theme.colors.border },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+        tabBarStyle: { backgroundColor: theme.colors.bg, borderTopColor: theme.colors.border, height: 84, paddingTop: 8 },
+        tabBarLabelStyle: { fontSize: 11, fontFamily: theme.fonts.bodySemi },
       }}
     >
       <Tabs.Screen
-        name="swipe"
+        name="home"
         options={{
-          title: "Discover",
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? "albums" : "albums-outline"} color={color} size={size} />
-          ),
-        }}
-      />
-      {/* Daily question is pushed from the swipe banner, not a tab. */}
-      <Tabs.Screen name="daily" options={{ href: null }} />
-      <Tabs.Screen
-        name="matches"
-        options={{
-          title: "Matches",
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? "heart" : "heart-outline"} color={color} size={size} />
-          ),
+          title: "Today",
+          tabBarIcon: ({ focused, color, size }) => <Ionicons name={focused ? "sparkles" : "sparkles-outline"} color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Profile",
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? "person" : "person-outline"} color={color} size={size} />
-          ),
+          title: "You",
+          tabBarIcon: ({ focused, color, size }) => <Ionicons name={focused ? "person-circle" : "person-circle-outline"} color={color} size={size} />,
         }}
       />
+      {/* Pushed from Today, not tabs. */}
+      <Tabs.Screen name="daily" options={{ href: null, tabBarStyle: { display: "none" } }} />
+      <Tabs.Screen name="safety" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
 
-export default function AuthLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+export default function GroupLayout() {
+  return <Stack screenOptions={{ headerShown: false, animation: "slide_from_right", gestureEnabled: true }} />;
 }

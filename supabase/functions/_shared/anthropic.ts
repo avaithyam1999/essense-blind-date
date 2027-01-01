@@ -37,7 +37,9 @@ export async function callJson(
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
+      // Thinking is on by default for this model and shares max_tokens with the
+      // answer, so leave room for both.
+      body: JSON.stringify({ model: MODEL, max_tokens: Math.max(maxTokens, 8000), system, messages: [{ role: "user", content: user }] }),
     });
     if (!res.ok) {
       console.error("anthropic error", res.status, await res.text());
