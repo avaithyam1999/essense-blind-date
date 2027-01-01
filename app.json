@@ -18,9 +18,6 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.essensedating.app",
       "buildNumber": "1",
-      "config": {
-        "usesNonExemptEncryption": false
-      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },

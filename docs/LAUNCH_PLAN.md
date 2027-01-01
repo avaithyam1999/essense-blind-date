@@ -38,7 +38,7 @@ Goal: Essense live on the App Store and Google Play, Atlanta only, 21+.
 5. **Test on real phones** with a TestFlight / internal testing build, then submit.
 
 ## What can wait for version 1.1
-- Push notifications (new date, outfit time, reveal). Today people see everything when they open the app.
+- Push notifications for date events (new date, outfit time, reveal). A local 7 PM "new questions" reminder is already in.
 - The 24-hour contact-swap chat after a date both people liked (feedback is stored; the chat isn't built).
 - ID + selfie verification and soft background checks. Until then the terms say plainly that members aren't verified.
 - Live location sharing during a date, "propose a different time" as its own flow (today it's a decline reason), no-show auto-ban, inactivity warnings.
