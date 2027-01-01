@@ -51,7 +51,7 @@ export default function Welcome() {
 
       <FadeIn delay={1400} style={styles.actions}>
         <Button label="Get started" variant="gold" onPress={() => router.push("/(auth)/sign-up")} />
-        <Button label="I already have an account" variant="ghost" onPress={() => router.push("/(auth)/sign-in")} style={styles.ghost} />
+        <Button label="I already have an account" variant="ghostNight" onPress={() => router.push("/(auth)/sign-in")} style={styles.ghost} />
         <Small tone="nightMuted" center>
           No swiping. No photos. No wasted time.
         </Small>
@@ -81,7 +81,9 @@ function Candle() {
           { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.7] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.12] }) }] },
         ]}
       />
-      <Animated.View style={[styles.flame, { transform: [{ scaleY: v.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.06] }) }] }]} />
+      <Animated.View style={{ transform: [{ scaleY: v.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.08] }) }] }}>
+        <View style={styles.flame} />
+      </Animated.View>
     </View>
   );
 }
@@ -92,13 +94,15 @@ const styles = StyleSheet.create({
   candleWrap: { width: 56, height: 56, alignItems: "center", justifyContent: "center", marginBottom: 20 },
   halo: { position: "absolute", width: 56, height: 56, borderRadius: 28, backgroundColor: "rgba(217,163,91,0.35)" },
   flame: {
-    width: 16,
-    height: 26,
+    width: 20,
+    height: 20,
     backgroundColor: theme.colors.gold,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
-    borderBottomLeftRadius: 8,
-    borderBottomRightRadius: 8,
+    borderTopLeftRadius: 20,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    borderTopRightRadius: 2,
+    transform: [{ rotate: "-45deg" }],
+    marginTop: 6,
   },
   wordmark: { fontSize: 52, lineHeight: 58, letterSpacing: -1.5, marginBottom: 14 },
   tagline: { fontSize: 30, lineHeight: 38, fontFamily: theme.fonts.displayLight, letterSpacing: -0.4 },

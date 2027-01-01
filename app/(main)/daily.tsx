@@ -13,7 +13,7 @@ import {
   type DailyQuestion,
   type DailySet,
 } from "@/lib/dailySet";
-import { Body, Button, Choice, Display, Eyebrow, FadeIn, Field, Rich, Screen, Segments, Small, Title } from "@/components/ui";
+import { Body, Button, Choice, Display, Duel, Eyebrow, FadeIn, Field, Rich, Screen, Segments, Small, Title } from "@/components/ui";
 
 type Stage = "loading" | "error" | "asking" | "saving" | "reply" | "finished";
 
@@ -147,7 +147,7 @@ export default function Daily() {
             {loadError ?? "Something went sideways."} Let's try that again.
           </Body>
           <Button label="Try again" variant="gold" onPress={() => setReloadKey((k) => k + 1)} style={styles.wide} />
-          <Button label="Back" variant="ghost" onPress={close} style={styles.wide} />
+          <Button label="Back" variant="ghostNight" onPress={close} style={styles.wide} />
         </View>
       )}
 
@@ -176,7 +176,21 @@ export default function Daily() {
             <Rich text={current.text} base={styles.prompt} em={{ color: theme.colors.gold }} />
           </FadeIn>
 
-          {current.format === "tap" && (
+          {current.format === "tap" && current.options?.length === 2 && (
+            <Duel
+              a={{ label: current.options[0] }}
+              b={{ label: current.options[1] }}
+              chosen={picked === null ? null : current.options[picked]}
+              disabled={stage === "saving"}
+              onPick={(label) => {
+                const i = current.options!.indexOf(label);
+                setPicked(i);
+                void submit({ index: current.index, value: i });
+              }}
+            />
+          )}
+
+          {current.format === "tap" && (current.options?.length ?? 0) !== 2 && (
             <View style={styles.options}>
               {(current.options ?? []).map((label, i) => (
                 <FadeIn key={label} delay={120 + i * 70}>
@@ -255,7 +269,7 @@ export default function Daily() {
           ) : null}
 
           <View style={styles.bottom}>
-            <Button label="Skip" variant="ghost" small disabled={stage === "saving"} onPress={() => submit({ index: current.index, skipped: true })} />
+            <Button label="Skip" variant="ghostNight" small disabled={stage === "saving"} onPress={() => submit({ index: current.index, skipped: true })} />
             {current.format === "open" ? (
               <Button
                 label="Next"

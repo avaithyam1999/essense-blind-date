@@ -3,7 +3,7 @@ import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, type ViewStyl
 import { theme } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 
-type Variant = "primary" | "secondary" | "ghost" | "light" | "gold" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "ghostNight" | "light" | "gold" | "danger";
 
 interface Props {
   label: string;
@@ -55,6 +55,7 @@ const VARIANTS: Record<Variant, ViewStyle> = {
   primary: { backgroundColor: theme.colors.accent },
   secondary: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: theme.colors.border },
   ghost: { backgroundColor: "transparent" },
+  ghostNight: { backgroundColor: "transparent" },
   light: { backgroundColor: theme.colors.onNight },
   gold: { backgroundColor: theme.colors.gold },
   danger: { backgroundColor: theme.colors.danger },
@@ -64,6 +65,7 @@ const TEXT: Record<Variant, string> = {
   primary: "#FFFFFF",
   secondary: theme.colors.textPrimary,
   ghost: theme.colors.accent,
+  ghostNight: theme.colors.onNightSoft,
   light: theme.colors.night,
   gold: theme.colors.nightDeep,
   danger: "#FFFFFF",

@@ -6,3 +6,4 @@ export * from "./Choice";
 export * from "./Progress";
 export * from "./Field";
 export * from "./Card";
+export * from "./Duel";

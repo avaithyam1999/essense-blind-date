@@ -66,17 +66,40 @@ export function NightBackdrop() {
         locations={[0, 0.45, 1]}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[styles.glow, styles.glowGold]} />
-      <View style={[styles.glow, styles.glowPlum]} />
+      <Glow color="217,163,91" size={420} top={-190} right={-170} strength={0.16} />
+      <Glow color="122,58,94" size={520} bottom={-260} left={-220} strength={0.3} />
+    </View>
+  );
+}
+
+// A soft radial glow, faked with stacked circles that fade outward (no blur
+// is available on every platform).
+function Glow({ color, size, strength, ...pos }: { color: string; size: number; strength: number; top?: number; right?: number; bottom?: number; left?: number }) {
+  const rings = 20;
+  return (
+    <View style={[styles.glowBox, { width: size, height: size }, pos]}>
+      {Array.from({ length: rings }).map((_, i) => {
+        const d = size * (1 - i / rings);
+        return (
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              width: d,
+              height: d,
+              borderRadius: d / 2,
+              backgroundColor: `rgba(${color},${((strength / rings) * 1.5).toFixed(4)})`,
+            }}
+          />
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  glowBox: { position: "absolute", alignItems: "center", justifyContent: "center" },
   root: { flex: 1 },
   grow: { flexGrow: 1, flex: 1 },
   pad: { paddingHorizontal: 24, paddingVertical: 16 },
-  glow: { position: "absolute", borderRadius: 999 },
-  glowGold: { width: 360, height: 360, top: -140, right: -120, backgroundColor: "rgba(217,163,91,0.16)" },
-  glowPlum: { width: 420, height: 420, bottom: -200, left: -160, backgroundColor: "rgba(122,58,94,0.28)" },
 });

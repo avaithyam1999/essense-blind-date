@@ -17,9 +17,10 @@ import {
   type InterviewAnswer,
   type InterviewStep,
 } from "@/lib/interview";
-import { Body, Button, Choice, Display, Eyebrow, FadeIn, Field, ProgressBar, Rich, Screen, Small, Title } from "@/components/ui";
+import { Body, Button, Choice, Display, Duel, Eyebrow, FadeIn, Field, ProgressBar, Rich, Screen, Small, Title } from "@/components/ui";
 
 type Answers = Record<string, InterviewAnswer>;
+const capitalize = (s?: string) => (s ? s[0].toUpperCase() + s.slice(1) : undefined);
 const storageKey = (uid: string) => `essense:interview:${uid}`;
 
 // The sign-up interview (content lives in lib/interview.ts). One moment per
@@ -202,6 +203,7 @@ function Prompt({ text }: { text: string }) {
 function ChapterCard({ step, onNext }: { step: Extract<InterviewStep, { kind: "chapter" }>; onNext: () => void }) {
   return (
     <View style={styles.chapter}>
+      <View style={styles.chapterMid}>
       <FadeIn>
         <Display tone="gold" style={styles.chapterNum}>
           {String(step.n).padStart(2, "0")}
@@ -217,6 +219,7 @@ function ChapterCard({ step, onNext }: { step: Extract<InterviewStep, { kind: "c
           {step.line}
         </Body>
       </FadeIn>
+      </View>
       <FadeIn delay={550} style={styles.bottom}>
         <Button label={step.n === 1 ? "Let's go" : "Keep going"} variant="gold" onPress={onNext} />
       </FadeIn>
@@ -233,53 +236,8 @@ function DuelCard({ step, answer, onAnswer }: StepProps & { step: Extract<Interv
         This or that
       </Small>
       <Prompt text={step.prompt} />
-      <View style={styles.duel}>
-        <FadeIn delay={120}>
-          <DuelSide side={step.a} selected={chosen === step.a.label} dimmed={!!chosen && chosen !== step.a.label} onPress={() => pick("a")} />
-        </FadeIn>
-        <FadeIn delay={200} style={styles.orWrap}>
-          <View style={styles.orLine} />
-          <Small tone="gold" style={styles.or}>
-            or
-          </Small>
-          <View style={styles.orLine} />
-        </FadeIn>
-        <FadeIn delay={280}>
-          <DuelSide side={step.b} selected={chosen === step.b.label} dimmed={!!chosen && chosen !== step.b.label} onPress={() => pick("b")} />
-        </FadeIn>
-      </View>
+      <Duel a={step.a} b={step.b} chosen={chosen} onPick={(label) => pick(label === step.a.label ? "a" : "b")} />
     </View>
-  );
-}
-
-function DuelSide({ side, selected, dimmed, onPress }: { side: { label: string; emoji: string }; selected: boolean; dimmed: boolean; onPress: () => void }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (selected) {
-      Animated.sequence([
-        Animated.spring(scale, { toValue: 1.04, useNativeDriver: true, speed: 30, bounciness: 12 }),
-        Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 30 }),
-      ]).start();
-    }
-  }, [selected, scale]);
-  return (
-    <Animated.View style={{ transform: [{ scale }], opacity: dimmed ? 0.35 : 1 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={side.label}
-        accessibilityState={{ selected }}
-        onPress={() => {
-          haptic.tap();
-          onPress();
-        }}
-        style={[styles.duelSide, selected && styles.duelSelected]}
-      >
-        <Body style={styles.duelEmoji}>{side.emoji}</Body>
-        <Body tone={selected ? "ink" : "night"} style={[styles.duelLabel, selected && { color: theme.colors.nightDeep }]}>
-          {side.label}
-        </Body>
-      </Pressable>
-    </Animated.View>
   );
 }
 
@@ -319,7 +277,8 @@ function PickCard({ step, answer, onAnswer }: StepProps & { step: Extract<Interv
             <Choice
               night
               emoji={step.emojis[o.value]}
-              label={o.label}
+              label={o.label.split(" — ")[0]}
+              sub={capitalize(o.label.split(" — ")[1])}
               selected={chosen === o.value}
               onPress={() =>
                 onAnswer(step.question.key, { kind: "choice", value: o.value }, { hold: step.quips?.[o.value] ? 1300 : 480, quip: step.quips?.[o.value] })
@@ -448,7 +407,7 @@ function OpenCard({ step, answer, onAnswer }: StepProps & { step: Extract<Interv
       </FadeIn>
       <View style={styles.bottomRow}>
         {step.skippable ? (
-          <Button label="Skip" variant="ghost" small onPress={() => onAnswer(step.key, { kind: "skip" }, { hold: 0 })} style={styles.skip} />
+          <Button label="Skip" variant="ghostNight" small onPress={() => onAnswer(step.key, { kind: "skip" }, { hold: 0 })} style={styles.skip} />
         ) : (
           <View />
         )}
@@ -476,7 +435,7 @@ function FinishCard({ step, answer, onAnswer }: StepProps & { step: Extract<Inte
       </FadeIn>
       <View style={styles.bottomRow}>
         {step.skippable ? (
-          <Button label="Skip" variant="ghost" small onPress={() => onAnswer(step.key, { kind: "skip" }, { hold: 0 })} style={styles.skip} />
+          <Button label="Skip" variant="ghostNight" small onPress={() => onAnswer(step.key, { kind: "skip" }, { hold: 0 })} style={styles.skip} />
         ) : (
           <View />
         )}
@@ -521,7 +480,7 @@ function Finale({ answered, saving, onFinish }: { answered: number; saving: bool
         ))}
       </View>
       <FadeIn delay={600}>
-        <Eyebrow tone="gold">{answered} answers</Eyebrow>
+        <Eyebrow tone="gold">{answered > 0 ? `${answered} answers` : "All set"}</Eyebrow>
       </FadeIn>
       <FadeIn delay={800}>
         <Title tone="night" style={styles.finaleTitle}>
@@ -549,7 +508,8 @@ const styles = StyleSheet.create({
   stage: { flex: 1, paddingTop: 28 },
   body: { flex: 1 },
   kicker: { fontFamily: theme.fonts.bodySemi, letterSpacing: 1.4, textTransform: "uppercase", fontSize: 11, marginBottom: 12 },
-  chapter: { flex: 1, justifyContent: "center" },
+  chapter: { flex: 1 },
+  chapterMid: { flex: 1, justifyContent: "center", paddingBottom: 40 },
   chapterNum: { fontSize: 72, lineHeight: 76, letterSpacing: -2, marginBottom: 8, fontFamily: theme.fonts.displayLight },
   chapterTitle: { fontSize: 36, lineHeight: 42, marginBottom: 14 },
   chapterLine: { fontSize: 17, lineHeight: 26, maxWidth: 340 },
@@ -557,24 +517,6 @@ const styles = StyleSheet.create({
   bottomRow: { marginTop: "auto", paddingTop: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   skip: { minWidth: 90 },
   next: { flex: 1, maxWidth: 220 },
-  duel: { marginTop: 32, gap: 4 },
-  duelSide: {
-    borderRadius: theme.radius.card,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1.5,
-    borderColor: theme.colors.nightLine,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-  },
-  duelSelected: { backgroundColor: theme.colors.gold, borderColor: theme.colors.gold },
-  duelEmoji: { fontSize: 32, lineHeight: 38 },
-  duelLabel: { flex: 1, fontFamily: theme.fonts.displayMedium, fontSize: 20, lineHeight: 26 },
-  orWrap: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 8 },
-  orLine: { flex: 1, height: 1, backgroundColor: theme.colors.nightLine },
-  or: { fontFamily: theme.fonts.displayItalic, fontSize: 16 },
   options: { marginTop: 28, gap: 10 },
   scale: { marginTop: 48 },
   poles: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22, gap: 16 },

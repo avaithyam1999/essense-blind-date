@@ -111,7 +111,7 @@ function Proposed({ date, onChanged }: { date: DateView; onChanged: () => void }
         )}
         <View style={styles.actions}>
           <Button label="Pass on this date" variant="light" disabled={!reason || (reason === "other" && !other.trim())} loading={busy} onPress={decline} />
-          <Button label="Actually, go back" variant="ghost" onPress={() => setMode("card")} />
+          <Button label="Actually, go back" variant="ghostNight" onPress={() => setMode("card")} />
         </View>
       </FadeIn>
     );
@@ -133,7 +133,7 @@ function Proposed({ date, onChanged }: { date: DateView; onChanged: () => void }
       </Small>
       <View style={styles.actions}>
         <Button label="I'm in" variant="gold" loading={busy} onPress={accept} />
-        <Button label="Not this one" variant="ghost" onPress={() => setMode("decline")} style={styles.ghostNight} />
+        <Button label="Not this one" variant="ghostNight" onPress={() => setMode("decline")} style={styles.ghostNight} />
       </View>
     </FadeIn>
   );
@@ -244,7 +244,7 @@ function Confirmed({ date, onChanged }: { date: DateView; onChanged: () => void 
         <View style={styles.outfit}>
           <Field night placeholder="Why can't you make it?" value={cancelReason} onChangeText={setCancelReason} />
           <Button label="Cancel the date" variant="light" small disabled={!cancelReason.trim()} loading={busy} onPress={cancel} />
-          <Button label="Keep it" variant="ghost" small onPress={() => setCancelling(false)} />
+          <Button label="Keep it" variant="ghostNight" small onPress={() => setCancelling(false)} />
         </View>
       ) : (
         <View style={styles.linkRow}>
@@ -299,7 +299,7 @@ function Reveal({ date, onChanged }: { date: DateView; onChanged: () => void }) 
         ) : (
           <Button label="I'm here" variant="gold" loading={busy} onPress={doCheckIn} />
         )}
-        <Button label="Safety tools" variant="ghost" onPress={() => router.push("/(main)/safety")} style={styles.ghostNight} />
+        <Button label="Safety tools" variant="ghostNight" onPress={() => router.push("/(main)/safety")} style={styles.ghostNight} />
       </View>
     </View>
   );
