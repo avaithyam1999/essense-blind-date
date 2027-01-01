@@ -13,6 +13,7 @@
 //   1 wildcard      pure delight, lightly informative
 
 import { TRAITS, TRAIT_BY_KEY } from "./traits.ts";
+import { FALLBACK_BANK } from "./fallbackBank.ts";
 import type { TraitState } from "./userModel.ts";
 
 export type Slot = "gap" | "story" | "quick" | "followup" | "wildcard";
@@ -241,15 +242,31 @@ const WILDCARDS = [
   "You have a free Saturday and $100 in Atlanta. How do you spend it?",
 ];
 
+const TAP_REPLIES = ["Noted.", "Ha, fair.", "Good to know.", "Filed away.", "Love that.", "Honest. Thank you."];
+
 const pick = <T>(list: T[], seed: number) => list[((seed % list.length) + list.length) % list.length];
 
-export function fallbackQuestion(index: number, slot: Slot, targets: string[], daySeed: number): Question {
+export function fallbackQuestion(index: number, slot: Slot, targets: string[], daySeed: number, recent: string[] = []): Question {
   if (slot === "gap" || slot === "quick") {
     const t = TRAIT_BY_KEY[targets[0]];
+    // A playful one-tap scene for this trait, if we have one not asked lately.
+    const bank = (FALLBACK_BANK[t.key] ?? []).filter((b) => !isRepeat(b.text, recent));
+    if (bank.length) {
+      const b = pick(bank, daySeed + index);
+      return {
+        index,
+        slot,
+        text: b.text,
+        format: "tap",
+        targets: [t.key],
+        options: b.options.map((o) => ({ label: o.label, value: o.value })),
+        reply: pick(TAP_REPLIES, daySeed + index),
+      };
+    }
     return {
       index,
       slot,
-      text: `${t.label}: where do you honestly land?`,
+      text: `Be honest: are you more “${t.low.toLowerCase()}” or “${t.high.toLowerCase()}”?`,
       format: "slider",
       targets: [t.key],
       slider_labels: [t.low, t.high],
@@ -309,7 +326,7 @@ export function assembleSet(
       if ((slot === "gap" || slot === "quick") && q.targets[0] !== targets[i][0]) q = { ...q, targets: [targets[i][0], ...q.targets] };
       aiCount++;
     } else {
-      q = fallbackQuestion(i, slot, targets[i].length ? targets[i] : plan.gap.slice(0, 1), daySeed);
+      q = fallbackQuestion(i, slot, targets[i].length ? targets[i] : plan.gap.slice(0, 1), daySeed, seen);
     }
     questions.push(q);
     seen.push(q.text);
@@ -359,6 +376,14 @@ Rules:
 - Every question must be fresh: nothing close to the recent questions listed.
 - Never ask about race, ethnicity, body weight, income or salary, health conditions, sexual history, exact address, or full name.
 - Questions are about the person themselves, not about what they want in a partner, unless the slot says so.
+- Make every question a small scene, a dilemma or a game, never a survey item. Each one should be fun to answer in the first second of reading it.
+  Boring: "How important is punctuality to you?"  Good: "Dinner's at 7:30. What time do you actually walk in?"
+  Boring: "Are you introverted or extroverted?"  Good: "Three nights out in a row. Night four: round four, or phone on do not disturb?"
+  Boring: "What are your hobbies?"  Good: "What's the thing you could talk about for 45 minutes without noticing?"
+- Vary the shape across the 10: two-option "this or that" taps, 3-option taps, sliders with vivid poles, stories, and one playful wildcard. Avoid two questions in a row with the same shape or topic.
+- Tap option labels are short (under 40 characters), specific and equally appealing. No option should be the obviously "good" answer.
+- Slider poles are vivid and human ("Forgotten by lunch" / "Powers my whole week"), never "Low" / "High" or "Disagree" / "Agree".
+- You may wrap one or two words of a question in *asterisks* to emphasize them.
 - "reply" is a short warm reaction (at most 100 characters) shown after they answer. For "tap" options you may also give each option its own "reply".
 - Respond with ONLY a JSON object: {"questions":[{"text","format","targets","options"?,"slider_labels"?,"suggest_voice"?,"reply"}]}. format is "open", "tap" or "slider". targets are trait keys from the slot. Tap options are {"label","value","reply"?}.`;
 
