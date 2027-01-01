@@ -120,7 +120,7 @@ export default function You() {
             <Row icon="mail-outline" label="Contact us" sub={BRAND.supportEmail} onPress={() => Linking.openURL(`mailto:${BRAND.supportEmail}`)} />
             <Row icon="document-text-outline" label="Privacy Policy" onPress={() => router.push("/privacy")} />
             <Row icon="reader-outline" label="Terms of Service" onPress={() => router.push("/terms")} />
-            <Row icon="people-outline" label="Community guidelines" onPress={() => router.push("/terms#guidelines")} />
+            <Row icon="people-outline" label="Community guidelines" onPress={() => router.push("/terms")} />
           </Section>
 
           <Section title="Account">

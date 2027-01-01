@@ -357,7 +357,7 @@ function MultiCard({ step, answer, onAnswer }: StepProps & { step: Extract<Inter
           {picks.length} of {max} picked
         </Small>
         <Button
-          label={picks.length === max ? "Lock them in" : `Pick ${max - picks.length} more`}
+          label={picks.length === 0 ? `Pick up to ${max}` : "Lock them in"}
           variant="gold"
           disabled={picks.length === 0}
           onPress={() => onAnswer(step.question.key, { kind: "multi", values: picks }, { hold: 1100, quip: "A person emerges. I can see your Saturdays." })}

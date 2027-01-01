@@ -39,12 +39,12 @@ export function Button({ label, onPress, variant = "primary", disabled, loading,
           haptic.soft();
           onPress?.();
         }}
-        style={[styles.base, small && styles.small, VARIANTS[variant], inactive && styles.inactive]}
+        style={[styles.base, small && styles.small, VARIANTS[variant], inactive && (variant === "gold" ? styles.goldInactive : styles.inactive)]}
       >
         {loading ? (
           <ActivityIndicator color={TEXT[variant]} />
         ) : (
-          <Text style={[styles.text, small && styles.smallText, { color: TEXT[variant] }]}>{label}</Text>
+          <Text style={[styles.text, small && styles.smallText, { color: inactive && variant === "gold" ? theme.colors.onNightMuted : TEXT[variant] }]}>{label}</Text>
         )}
       </Pressable>
     </Animated.View>
@@ -81,6 +81,7 @@ const styles = StyleSheet.create({
   },
   small: { minHeight: 44, paddingHorizontal: 18 },
   inactive: { opacity: 0.45 },
+  goldInactive: { backgroundColor: "rgba(217,163,91,0.14)", borderWidth: 1, borderColor: "rgba(217,163,91,0.28)" },
   text: { fontFamily: theme.fonts.bodySemi, fontSize: 16, letterSpacing: 0.2 },
   smallText: { fontSize: 14 },
 });

@@ -29,7 +29,7 @@ export function Screen({
 }: PropsWithChildren<Props>) {
   const inner = scroll ? (
     <ScrollView
-      contentContainerStyle={[padded && styles.pad, styles.grow, contentStyle]}
+      contentContainerStyle={[padded && styles.pad, styles.scrollGrow, contentStyle]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -101,5 +101,8 @@ const styles = StyleSheet.create({
   glowBox: { position: "absolute", alignItems: "center", justifyContent: "center" },
   root: { flex: 1 },
   grow: { flexGrow: 1, flex: 1 },
+  // flex: 1 on a ScrollView's content stops it scrolling on phones; flexGrow
+  // alone lets short screens fill the height and long ones scroll.
+  scrollGrow: { flexGrow: 1 },
   pad: { paddingHorizontal: 24, paddingVertical: 16 },
 });
