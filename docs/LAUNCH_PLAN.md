@@ -10,7 +10,9 @@ Goal: Essense live on the App Store and Google Play, Atlanta only, 21+.
 - The interview: 5 short chapters that switch format every few cards (this-or-that duels, scenario picks, five-stop vibe scales, finish-the-sentence, a few real stories, the interest cloud, availability) and end with a constellation moment. Progress is saved on the phone. Answers feed the existing AI read (seed-user-model) with no server change.
 - The look: chips only (hair, eyes, style, energy, optional height and build). No photos, never race or ethnicity.
 - Today screen: your date (if there is one), today's questions, and a "day 3 of 5" path to your first date.
-- The date card, start to finish: proposal with a friend-style description and shared interests, accept or decline with a reason, confirmed with countdown and venue, outfits 2 hours before, name reveal 15 minutes before with check-in, and feedback after.
+- The date card, start to finish: proposal with a friend-style description, shared interests and an answer-by time, accept or decline with a reason, confirmed with countdown and venue, outfits 2 hours before, name reveal 15 minutes before with check-in, feedback after, and a 24-hour chat to swap numbers when both want a second date. Unanswered proposals expire, and a date that falls through gets a kind note instead of vanishing.
+- No-shows: the first is forgiven, the second closes the account, and it only counts when the other person never checked in.
+- An optional 7 PM daily reminder (a local notification, no server needed).
 - Daily questions: one card at a time, two-option questions shown as big this-or-that cards, a reply line after each answer, a finish screen. On the server, every trait now has playful one-tap fallbacks instead of "X: where do you land?" sliders, and the AI has concrete rules and examples for writing fun questions.
 - Matching (new `propose-dates` function): eligibility from the existing user model, mutual gender and age preferences, casual vs serious, blocks, no repeat pairs, a shared free time at least a day out, AI-written cards with a fallback.
 - Safety center: call 911, share your date with a friend, report a date (reporting cancels it and blocks the person), first-date tips.
@@ -39,7 +41,6 @@ Goal: Essense live on the App Store and Google Play, Atlanta only, 21+.
 
 ## What can wait for version 1.1
 - Push notifications for date events (new date, outfit time, reveal). A local 7 PM "new questions" reminder is already in.
-- The 24-hour contact-swap chat after a date both people liked (feedback is stored; the chat isn't built).
 - ID + selfie verification and soft background checks. Until then the terms say plainly that members aren't verified.
 - Live location sharing during a date, "propose a different time" as its own flow (today it's a decline reason), no-show auto-ban, inactivity warnings.
 - Voice answers through Apple's on-device transcription (keyboard dictation already works and costs nothing).
