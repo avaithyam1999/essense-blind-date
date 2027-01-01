@@ -165,14 +165,14 @@ export function phaseOf(status: string, startsAt: Date, now: Date, myResponse: s
 
 // Hand-written card when the AI isn't available: warm, specific, no name.
 export function fallbackCard(shared: string[], other: { age: number; relationship: string | null }): string {
-  const likes = shared.length ? `You both make time for ${listWords(shared.slice(0, 3))}` : "You two line up on more than you'd guess";
+  const likes = shared.length ? `You both make time for ${listWords(shared.slice(0, 3))}` : "You line up on more than you'd guess";
   const intent =
     other.relationship === "serious"
       ? "They're looking for something real"
       : other.relationship === "casual"
         ? "They're here to have fun and see who clicks"
         : "They're open to seeing where things go";
-  return `${likes}. ${intent}, and the way they talk about their weekends tells me you'd get along. ${other.age}, easy to talk to, and worth an evening.`;
+  return `${likes}. ${intent}, and from everything they've told us, you wouldn't run out of things to talk about. ${other.age}, easy company, and worth an evening.`;
 }
 
 export function listWords(items: string[]): string {

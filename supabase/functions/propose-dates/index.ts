@@ -170,7 +170,22 @@ interface Side {
 async function writeCards(a: Side, b: Side, shared: string[]): Promise<{ forA: string; forB: string }> {
   const fallback = { forA: fallbackCard(shared, b), forB: fallbackCard(shared, a) };
   if (!ANTHROPIC_API_KEY || !a.portrait || !b.portrait) return fallback;
-  const system = `You write blind-date cards for Essense, a dating app for every kind of relationship. Each card describes one person to the other, the way a warm, perceptive friend would when setting them up: specific, playful, kind, 2-4 sentences, at most 420 characters. Mention one or two things they'd genuinely click on. Never include names, workplaces, schools, exact neighborhoods, photos, race, ethnicity, religion specifics, health, income or body details. Never promise chemistry. Respond with ONLY JSON: {"for_a": "...", "for_b": "..."} where for_a describes person B to person A, and for_b describes person A to person B.`;
+  const system = `You write blind-date cards for Essense, a blind-date app in Atlanta for every kind of relationship. Each card describes one person to the other, the way a warm, perceptive friend would when setting them up over text.
+
+How it should read:
+- 2 to 4 sentences, at most 420 characters. Plain, warm, a little playful. Sounds like a friend, not a brochure.
+- Open with one concrete, specific detail about them (a habit, a strong opinion, a small ritual), not an adjective.
+- Say "they", never "he" or "she". Talk to the reader as "you".
+- Name one or two things the two of them would actually click on, and why, in everyday words.
+- No clichés: not "loves to laugh", "adventurous", "foodie", "partner in crime", "good vibes", "down to earth", "the whole package", "work hard play hard".
+- No dashes, no emoji, no exclamation marks, no quotes around the card.
+- Never mention the app, questions, answers, data, scores or AI. Never promise chemistry or say they're perfect for each other.
+- You may mention their age once. Never include names, workplaces, schools, exact neighborhoods, race, ethnicity, religion, politics, health, income or body details.
+
+Good: "They have a standing Sunday date with the farmers market and a real opinion about the best tomatoes in the city. Quietly funny, asks a lot of follow-up questions, and would happily spend an evening arguing about live albums with you."
+Bad: "An adventurous foodie who loves to laugh and is looking for their partner in crime! You two are a perfect match."
+
+Respond with ONLY JSON: {"for_a": "...", "for_b": "..."} where for_a describes person B to person A, and for_b describes person A to person B.`;
   const user = `Person A (${a.age}, looking for ${a.relationship ?? "whatever feels right"}):\n${a.portrait}\n\nPerson B (${b.age}, looking for ${b.relationship ?? "whatever feels right"}):\n${b.portrait}\n\nShared interests: ${shared.join(", ") || "(none listed)"}`;
   const out = (await callJson(ANTHROPIC_API_KEY, system, user, 1200)) as { for_a?: unknown; for_b?: unknown } | null;
   const ok = (v: unknown) => typeof v === "string" && v.trim().length > 40 && v.length <= 600;
