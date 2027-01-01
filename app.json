@@ -51,7 +51,13 @@
       ]
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#5B2A45"
+        }
+      ]
     ],
     "web": {
       "bundler": "metro",

@@ -12,6 +12,7 @@ import { BRAND } from "@/lib/brand";
 import { notify } from "@/lib/notify";
 import { confirm } from "@/lib/confirm";
 import { deleteAccount } from "@/lib/home";
+import { disableReminder, enableReminder, reminderEnabled, remindersSupported } from "@/lib/reminders";
 import { Body, Card, Em, Eyebrow, FadeIn, Label, Small, Title } from "@/components/ui";
 
 interface Me {
@@ -27,9 +28,11 @@ export default function You() {
   const [me, setMe] = useState<Me | null>(null);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reminder, setReminder] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
+      reminderEnabled().then(setReminder);
       if (!session) return;
       supabase
         .from("profiles")
@@ -51,6 +54,16 @@ export default function You() {
     if (error) {
       setPaused(!next);
       notify("Couldn't change that", error.message);
+    }
+  }
+
+  async function toggleReminder(next: boolean) {
+    setReminder(next);
+    if (!next) return disableReminder();
+    const ok = await enableReminder();
+    if (!ok) {
+      setReminder(false);
+      notify("Notifications are off", "Turn on notifications for Essense in your phone's Settings, then try again.");
     }
   }
 
@@ -113,6 +126,11 @@ export default function You() {
             <Row icon="pause-circle-outline" label="Pause new dates" sub="Take a break. Your answers stay saved.">
               <Switch value={paused} onValueChange={togglePause} trackColor={{ true: theme.colors.accent, false: theme.colors.border }} />
             </Row>
+            {remindersSupported ? (
+              <Row icon="notifications-outline" label="Daily reminder" sub="A nudge at 7 PM when new questions are ready.">
+                <Switch value={reminder} onValueChange={toggleReminder} trackColor={{ true: theme.colors.accent, false: theme.colors.border }} />
+              </Row>
+            ) : null}
             <Row icon="shield-checkmark-outline" label="Safety center" onPress={() => router.push("/(main)/safety")} />
           </Section>
 

@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
 import { theme } from "@/lib/theme";
 import { fetchHome, greeting, type HomeData } from "@/lib/home";
+import { enableReminder, markAsked, reminderEnabled, remindersSupported, wasAsked } from "@/lib/reminders";
 import { DateCard } from "@/components/DateCard";
 import { Body, Button, Card, Em, Eyebrow, FadeIn, Heading, Segments, Small, Title } from "@/components/ui";
 import { NightBackdrop } from "@/components/ui/Screen";
@@ -17,6 +18,7 @@ export default function Home() {
   const [data, setData] = useState<HomeData | null>(null);
   const [offline, setOffline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [askReminder, setAskReminder] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetchHome();
@@ -32,6 +34,8 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      if (remindersSupported)
+        Promise.all([wasAsked(), reminderEnabled()]).then(([asked, on]) => setAskReminder(!asked && !on));
     }, [load])
   );
 
@@ -137,6 +141,35 @@ export default function Home() {
             </Card>
           </FadeIn>
 
+          {askReminder && doneToday ? (
+            <FadeIn delay={200} style={styles.block}>
+              <Card style={styles.remind}>
+                <Heading>Want a nudge tomorrow?</Heading>
+                <Body style={styles.remindBody}>We'll remind you at 7 PM when new questions are ready. Nothing else, ever.</Body>
+                <View style={styles.remindRow}>
+                  <Button
+                    label="Remind me"
+                    small
+                    onPress={async () => {
+                      await enableReminder();
+                      setAskReminder(false);
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label="No thanks"
+                    variant="ghost"
+                    small
+                    onPress={() => {
+                      void markAsked();
+                      setAskReminder(false);
+                    }}
+                  />
+                </View>
+              </Card>
+            </FadeIn>
+          ) : null}
+
           <FadeIn delay={240} style={styles.block}>
             <Pressable style={styles.safetyRow} onPress={() => router.push("/(main)/safety")} accessibilityRole="button">
               <Ionicons name="shield-checkmark-outline" size={22} color={theme.colors.accent} />
@@ -174,4 +207,7 @@ const styles = StyleSheet.create({
   qBody: { marginTop: 14, marginBottom: 18 },
   safetyRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.border },
   safetyTitle: { fontFamily: theme.fonts.bodySemi },
+  remind: { backgroundColor: theme.colors.goldSoft },
+  remindBody: { marginTop: 6, marginBottom: 14 },
+  remindRow: { flexDirection: "row", gap: 8, alignItems: "center" },
 });
